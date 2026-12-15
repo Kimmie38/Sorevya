@@ -1,0 +1,308 @@
+@import "tailwindcss";
+
+/* ------------------------------------------------------------------
+   Sorevya brand tokens — sampled from the official logo
+   ------------------------------------------------------------------ */
+@theme {
+  /* Deep plum backgrounds */
+  --color-plum-950: #0b0310;
+  --color-plum-900: #13051b;
+  --color-plum-850: #1a0824;
+  --color-plum-800: #220b30;
+  --color-plum-700: #321045;
+
+  /* Royal purple → magenta (the lower ribbon of the "S") */
+  --color-royal-700: #4e0a62;
+  --color-royal-600: #6c0c84;
+  --color-royal-500: #840c9c;
+  --color-royal-400: #9c0cb4;
+  --color-royal-300: #c026d3;
+  --color-royal-200: #e07af0;
+
+  /* Gold → amber → ember (the upper ribbon + silhouettes) */
+  --color-gold-100: #fff4c2;
+  --color-gold-200: #fce454;
+  --color-gold-300: #fccc0c;
+  --color-gold-400: #fcb40c;
+  --color-gold-500: #fc9c0c;
+  --color-ember-500: #e46c0c;
+  --color-ember-600: #cc540c;
+
+  /* Heart accent */
+  --color-heart-500: #f80c23;
+  --color-heart-400: #ff3b4f;
+
+  /* Wordmark cream */
+  --color-cream-50: #fffdf8;
+  --color-cream-100: #fbf7f0;
+  --color-cream-300: #d9cfe0;
+  --color-cream-500: #a898b4;
+
+  --animate-float: float 7s ease-in-out infinite;
+  --animate-glow: glow 6s ease-in-out infinite;
+  --animate-shimmer: shimmer 6s linear infinite;
+  --animate-marquee: marquee 38s linear infinite;
+  --animate-marquee-reverse: marquee 44s linear infinite reverse;
+  --animate-fade-up: fade-up 0.9s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  --animate-fade-in: fade-in 1.2s ease-out both;
+  --animate-pop: pop 0.6s cubic-bezier(0.3, 1.5, 0.5, 1) both;
+  --animate-rise: rise 9s ease-in infinite;
+  --animate-pulse-ring: pulse-ring 2.4s cubic-bezier(0.2, 0.6, 0.4, 1) infinite;
+  --animate-blink: blink 1s steps(1) infinite;
+  --animate-spin-slow: spin 18s linear infinite;
+  --animate-orbit: orbit 14s ease-in-out infinite;
+  --animate-card-in: card-in 0.75s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+
+  --animate-shake: shake 0.45s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+  --animate-scan: scan 2.2s ease-in-out infinite;
+  --animate-step-in: step-in 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  --animate-step-back: step-back 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  --animate-draw: draw 0.8s cubic-bezier(0.6, 0, 0.2, 1) 0.2s both;
+
+  @keyframes shake {
+    10%, 90% { transform: translateX(-1px); }
+    20%, 80% { transform: translateX(3px); }
+    30%, 50%, 70% { transform: translateX(-6px); }
+    40%, 60% { transform: translateX(6px); }
+  }
+  @keyframes scan {
+    0%, 100% { transform: translateY(-42%); opacity: 0.2; }
+    50% { transform: translateY(42%); opacity: 1; }
+  }
+  @keyframes step-in {
+    from { opacity: 0; transform: translateX(40px); }
+    to { opacity: 1; transform: none; }
+  }
+  @keyframes step-back {
+    from { opacity: 0; transform: translateX(-40px); }
+    to { opacity: 1; transform: none; }
+  }
+  @keyframes draw {
+    from { stroke-dashoffset: 60; }
+    to { stroke-dashoffset: 0; }
+  }
+  @keyframes card-in {
+    from { opacity: 0; transform: translateX(48px) rotate(5deg) scale(0.96); }
+    to { opacity: 1; transform: none; }
+  }
+
+  @keyframes shimmer {
+    from { background-position: 0% 50%; }
+    to { background-position: 200% 50%; }
+  }
+  @keyframes marquee {
+    from { transform: translateX(0); }
+    to { transform: translateX(-50%); }
+  }
+  @keyframes fade-up {
+    from { opacity: 0; transform: translateY(28px); filter: blur(6px); }
+    to { opacity: 1; transform: translateY(0); filter: blur(0); }
+  }
+  @keyframes fade-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+  @keyframes pop {
+    from { opacity: 0; transform: scale(0.6); }
+    to { opacity: 1; transform: scale(1); }
+  }
+  @keyframes rise {
+    0% { transform: translateY(0) scale(0.6) rotate(0deg); opacity: 0; }
+    15% { opacity: 0.9; }
+    100% { transform: translateY(-110vh) scale(1.1) rotate(25deg); opacity: 0; }
+  }
+  @keyframes pulse-ring {
+    0% { box-shadow: 0 0 0 0 rgb(252 204 12 / 0.55); }
+    80%, 100% { box-shadow: 0 0 0 18px rgb(252 204 12 / 0); }
+  }
+  @keyframes blink {
+    50% { opacity: 0; }
+  }
+  @keyframes orbit {
+    0%, 100% { transform: translate(0, 0) scale(1); }
+    33% { transform: translate(6%, -8%) scale(1.08); }
+    66% { transform: translate(-6%, 5%) scale(0.95); }
+  }
+
+  @keyframes float {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-10px); }
+  }
+  @keyframes glow {
+    0%, 100% { opacity: 0.55; }
+    50% { opacity: 0.9; }
+  }
+}
+
+/* Keyframes used through arbitrary animate-[…] values */
+@keyframes toast-in {
+  from { opacity: 0; transform: translateY(-16px) scale(0.95); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes confetti-fall {
+  0% { transform: translate(0, 0) rotate(0); opacity: 1; }
+  100% { transform: translate(var(--drift), 110vh) rotate(var(--spin)); opacity: 0.9; }
+}
+@keyframes flip-in {
+  from { opacity: 0; transform: translateX(var(--fx, 40px)); filter: blur(8px); }
+  to { opacity: 1; transform: none; filter: none; }
+}
+@keyframes sheet-up {
+  from { transform: translateY(100%); }
+  to { transform: none; }
+}
+
+/* Fonts are injected by next/font as CSS variables in layout.tsx */
+@theme inline {
+  --font-display: var(--font-cinzel), "Cinzel", "Cardo", Georgia, serif;
+  --font-sans: var(--font-montserrat), "Montserrat", ui-sans-serif, system-ui, sans-serif;
+}
+
+/* ------------------------------------------------------------------
+   Brand utilities
+   ------------------------------------------------------------------ */
+@utility text-gradient-gold {
+  background-image: linear-gradient(100deg, #fce454 0%, #fccc0c 35%, #fc9c0c 70%, #e46c0c 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* Gold text with a slow travelling shine */
+@utility text-shimmer-gold {
+  background-image: linear-gradient(100deg, #fce454 0%, #fccc0c 20%, #fc9c0c 40%, #fff4c2 50%, #fc9c0c 60%, #fccc0c 80%, #fce454 100%);
+  background-size: 200% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: var(--animate-shimmer);
+}
+
+/* Light sweep across a button on hover */
+@utility btn-shine {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: linear-gradient(115deg, transparent 30%, rgb(255 255 255 / 0.55) 50%, transparent 70%);
+    transform: translateX(-120%);
+    transition: transform 0.7s ease;
+  }
+  &:hover::after {
+    transform: translateX(120%);
+  }
+}
+
+/* Mouse-following glow for cards (see SpotlightCard) */
+@utility spotlight {
+  background-image: radial-gradient(
+    420px circle at var(--mx, 50%) var(--my, 0%),
+    rgb(252 180 12 / 0.12),
+    transparent 45%
+  );
+}
+
+@utility text-gradient-royal {
+  background-image: linear-gradient(100deg, #e07af0 0%, #c026d3 45%, #9c0cb4 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+@utility bg-gradient-gold {
+  background-image: linear-gradient(135deg, #fce454 0%, #fccc0c 30%, #fcb40c 60%, #fc9c0c 100%);
+}
+
+@utility bg-gradient-royal {
+  background-image: linear-gradient(135deg, #9c0cb4 0%, #6c0c84 55%, #4e0a62 100%);
+}
+
+@utility glass {
+  background-color: rgb(34 11 48 / 0.55);
+  border: 1px solid rgb(255 255 255 / 0.08);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+@utility ring-gold-soft {
+  box-shadow: 0 0 0 1px rgb(252 204 12 / 0.25), 0 20px 60px -20px rgb(252 156 12 / 0.35);
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    scroll-padding-top: 5rem;
+    color-scheme: dark;
+  }
+  body {
+    background-color: var(--color-plum-950);
+    color: var(--color-cream-100);
+    -webkit-font-smoothing: antialiased;
+  }
+  ::selection {
+    background: rgb(252 204 12 / 0.35);
+    color: var(--color-cream-50);
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-gold-300);
+    outline-offset: 3px;
+    border-radius: 6px;
+  }
+}
+
+/* ------------------------------------------------------------------
+   Scroll reveal (see components/motion/Reveal.tsx)
+   Only hides content once JS has marked <html class="js">, so pages
+   stay fully readable without JavaScript and for crawlers.
+   ------------------------------------------------------------------ */
+.js [data-reveal] {
+  opacity: 0;
+  transform: translateY(32px);
+  filter: blur(4px);
+  transition:
+    opacity 0.9s cubic-bezier(0.2, 0.7, 0.2, 1),
+    transform 0.9s cubic-bezier(0.2, 0.7, 0.2, 1),
+    filter 0.9s ease;
+  transition-delay: var(--reveal-delay, 0ms);
+}
+.js [data-reveal="left"] { transform: translateX(-40px); }
+.js [data-reveal="right"] { transform: translateX(40px); }
+.js [data-reveal="zoom"] { transform: scale(0.92); }
+.js [data-reveal][data-shown="true"] {
+  opacity: 1;
+  transform: none;
+  filter: none;
+}
+
+/* Line that draws itself when its parent is revealed */
+.js [data-reveal] .draw-line {
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 1.6s cubic-bezier(0.6, 0, 0.2, 1) 0.3s;
+}
+.js [data-reveal][data-shown="true"] .draw-line {
+  transform: scaleX(1);
+}
+
+/* Marquee pauses on hover */
+.marquee:hover .marquee-track {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .js [data-reveal] {
+    opacity: 1 !important;
+    transform: none !important;
+    filter: none !important;
+  }
+  html { scroll-behavior: auto; }
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}
