@@ -15,7 +15,7 @@ export default function MarketingLayout({ children }: { children: ReactNode }) {
       </a>
       <ScrollProgress />
       <SiteHeader />
-      <main id="main" className="overflow-x-clip">
+      <main id="main" className="overflow-x-hidden">
         {children}
       </main>
       <SiteFooter />

@@ -68,7 +68,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         {/* Enables scroll-reveal styles only when JS runs, so content is never hidden without it */}
         <script dangerouslySetInnerHTML={{ __html: "document.documentElement.classList.add('js')" }} />
       </head>
-      <body className="min-h-dvh overflow-x-clip font-sans">
+      <body className="min-h-dvh font-sans">
         <InstallProvider>
           <ToastProvider>
             {children}

@@ -23,7 +23,7 @@ export function InstallButton({ variant = "outline", className = "", label }: { 
     gold: "bg-gradient-gold btn-shine rounded-full px-5 py-3 text-sm font-bold text-plum-950",
     link: "text-sm font-semibold text-gold-300 hover:text-gold-200",
     // Compact gold pill for phone headers
-    pill: "bg-gradient-gold btn-shine whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-bold text-plum-950 shadow-[0_0_16px_rgba(252,180,12,0.45)]",
+    pill: "bg-gradient-gold btn-shine whitespace-nowrap rounded-full px-2.5 py-2 min-[380px]:px-3 min-[380px]:py-1.5 text-xs font-bold text-plum-950 shadow-[0_0_16px_rgba(252,180,12,0.45)]",
     // Icon-only, for tight toolbars
     icon: "relative h-10 w-10 rounded-full text-gold-300 hover:bg-white/5",
   };
@@ -32,12 +32,12 @@ export function InstallButton({ variant = "outline", className = "", label }: { 
     <button
       type="button"
       onClick={() => install()}
-      aria-label={variant === "icon" ? text : undefined}
+      aria-label={variant === "icon" || variant === "pill" ? text : undefined}
       title={variant === "icon" ? text : undefined}
       className={`inline-flex items-center justify-center gap-1.5 transition-colors ${styles[variant]} ${className}`}
     >
       <Icon size={variant === "pill" ? 14 : variant === "icon" ? 20 : 16} />
-      {variant !== "icon" && text}
+      {variant === "pill" ? <span className="hidden min-[380px]:inline">{text}</span> : variant !== "icon" && text}
       {variant === "icon" && <span className="absolute right-1.5 top-1.5 h-2 w-2 animate-pulse rounded-full bg-gold-300" />}
     </button>
   );

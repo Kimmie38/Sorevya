@@ -249,12 +249,17 @@
 }
 
 @layer base {
+  /* Never allow sideways scrolling on phones. html → viewport (hidden is supported everywhere);
+     body uses clip so position: sticky keeps working. */
   html {
+    overflow-x: hidden;
     scroll-behavior: smooth;
     scroll-padding-top: 5rem;
     color-scheme: dark;
   }
   body {
+    overflow-x: clip;
+    max-width: 100vw;
     background-color: var(--color-plum-950);
     color: var(--color-cream-100);
     -webkit-font-smoothing: antialiased;
@@ -285,8 +290,17 @@
     filter 0.9s ease;
   transition-delay: var(--reveal-delay, 0ms);
 }
-.js [data-reveal="left"] { transform: translateX(-40px); }
-.js [data-reveal="right"] { transform: translateX(40px); }
+.js [data-reveal="left"] { transform: translateX(-24px); }
+.js [data-reveal="right"] { transform: translateX(24px); }
+/* Grid/flex items that wrap a Reveal must be allowed to shrink (long truncated text otherwise widens the page) */
+.grid > [data-reveal],
+.flex > [data-reveal] { min-width: 0; }
+
+/* On phones and tablets, slide up instead of sideways so hidden items never widen the page */
+@media (max-width: 1023px) {
+  .js [data-reveal="left"],
+  .js [data-reveal="right"] { transform: translateY(32px); }
+}
 .js [data-reveal="zoom"] { transform: scale(0.92); }
 .js [data-reveal][data-shown="true"] {
   opacity: 1;
@@ -307,6 +321,10 @@
 /* Marquee pauses on hover */
 .marquee:hover .marquee-track {
   animation-play-state: paused;
+}
+
+@supports not (overflow: clip) {
+  body { overflow-x: hidden; }
 }
 
 @media (prefers-reduced-motion: reduce) {

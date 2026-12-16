@@ -331,7 +331,7 @@ export function OtpInput({
   };
 
   return (
-    <div className={`flex justify-center gap-2 sm:gap-3 ${error ? "animate-shake" : ""}`} role="group" aria-label="Verification code">
+    <div className={`flex justify-center gap-1.5 min-[360px]:gap-2 sm:gap-3 ${error ? "animate-shake" : ""}`} role="group" aria-label="Verification code">
       {digits.map((d, i) => (
         <input
           key={i}
@@ -348,7 +348,7 @@ export function OtpInput({
           onKeyDown={onKey(i)}
           onPaste={onPaste}
           onFocus={(e) => e.target.select()}
-          className={`h-14 w-11 rounded-2xl border bg-plum-950/60 text-center font-display text-2xl font-semibold text-cream-50 outline-none transition-all duration-300 sm:h-16 sm:w-13 ${
+          className={`h-14 w-0 min-w-0 flex-1 max-w-[3.25rem] rounded-2xl border bg-plum-950/60 text-center font-display text-2xl font-semibold text-cream-50 outline-none transition-all duration-300 sm:h-16 sm:w-13 ${
             success
               ? "border-emerald-400/70 bg-emerald-400/10 text-emerald-300"
               : error

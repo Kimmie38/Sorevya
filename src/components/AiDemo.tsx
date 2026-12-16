@@ -44,7 +44,7 @@ export function AiDemo() {
 
   return (
     <div className="relative">
-      <div aria-hidden="true" className="absolute -inset-6 -z-10 animate-orbit rounded-[3rem] bg-royal-500/25 blur-3xl" />
+      <div aria-hidden="true" className="absolute inset-0 -z-10 animate-orbit rounded-[3rem] bg-royal-500/25 blur-3xl lg:-inset-6" />
       <div className="rounded-[2rem] border border-white/10 bg-plum-900/90 p-5 shadow-2xl sm:p-7">
         <div className="flex items-center gap-3 border-b border-white/5 pb-4">
           <span className="bg-gradient-gold relative flex h-11 w-11 items-center justify-center rounded-full font-display font-bold text-plum-950">

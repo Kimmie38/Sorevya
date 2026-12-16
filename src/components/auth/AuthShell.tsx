@@ -89,8 +89,8 @@ export function AuthShell({ children }: { children: ReactNode }) {
       </aside>
 
       {/* Form side */}
-      <main id="main" className="relative flex min-h-dvh flex-col overflow-x-clip">
-        <div aria-hidden="true" className="pointer-events-none absolute inset-0 lg:hidden">
+      <main id="main" className="relative flex min-h-dvh flex-col overflow-x-hidden">
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden lg:hidden">
           <div className="absolute -left-32 -top-32 h-80 w-80 animate-orbit rounded-full bg-royal-500/30 blur-[100px]" />
           <div className="absolute -right-24 top-40 h-72 w-72 animate-orbit rounded-full bg-gold-500/15 blur-[100px] [animation-delay:-5s]" />
         </div>
@@ -101,7 +101,7 @@ export function AuthShell({ children }: { children: ReactNode }) {
           </Link>
         </div>
         <div className="relative flex flex-1 items-center justify-center px-5 py-10 sm:px-8">
-          <div className="w-full max-w-md">{children}</div>
+          <div className="w-full min-w-0 max-w-md">{children}</div>
         </div>
         <footer className="relative flex flex-wrap items-center justify-center gap-x-5 gap-y-2 px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] text-xs text-cream-500">
           <Link href="/legal/terms" className="hover:text-cream-100">Terms</Link>

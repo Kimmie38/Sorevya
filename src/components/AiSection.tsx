@@ -14,7 +14,7 @@ const points = [
 /** Landing-page teaser for Sorevya AI; full details live on /ai. */
 export function AiSection() {
   return (
-    <section id="ai" className="relative py-20 sm:py-24">
+    <section id="ai" className="relative overflow-hidden py-20 sm:py-24">
       <div className="mx-auto grid max-w-7xl items-center gap-16 px-5 sm:px-8 lg:grid-cols-2">
         <Reveal variant="left">
           <SectionHeading

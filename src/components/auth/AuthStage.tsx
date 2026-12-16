@@ -34,7 +34,7 @@ export function AuthStage({ children }: { children: ReactNode }) {
         </div>
       </header>
 
-      <main id="main" className="flex flex-1 items-center justify-center px-4 py-8 sm:px-8">
+      <main id="main" className="flex min-w-0 flex-1 items-center justify-center overflow-x-hidden px-4 py-8 sm:px-8">
         {children}
       </main>
 

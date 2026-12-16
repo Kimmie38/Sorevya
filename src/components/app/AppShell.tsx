@@ -59,7 +59,7 @@ function Frame({ children }: { children: ReactNode }) {
   return (
     <div className="relative min-h-dvh">
       {/* Ambient background */}
-      <div aria-hidden="true" className="pointer-events-none fixed inset-0 -z-10">
+      <div aria-hidden="true" className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
         <div className="absolute -left-40 -top-40 h-[30rem] w-[30rem] rounded-full bg-royal-600/25 blur-[140px]" />
         <div className="absolute -right-40 top-1/3 h-[26rem] w-[26rem] rounded-full bg-gold-500/10 blur-[140px]" />
       </div>
@@ -100,8 +100,11 @@ function Frame({ children }: { children: ReactNode }) {
           </nav>
 
           <div className="ml-auto flex items-center gap-1 lg:ml-0">
-            <span className="mr-2 hidden lg:inline-flex">
+            <span className="mr-2 hidden xl:inline-flex">
               <InstallButton variant="link" />
+            </span>
+            <span className="hidden lg:inline-flex xl:hidden">
+              <InstallButton variant="icon" />
             </span>
             <span className="lg:hidden">
               <InstallButton variant="icon" />
@@ -112,7 +115,7 @@ function Frame({ children }: { children: ReactNode }) {
         </div>
       </header>
 
-      <main id="main" className={`mx-auto max-w-7xl px-4 pt-6 sm:px-6 lg:pb-16 lg:pt-8 ${inThread ? "pb-24" : "pb-32"}`}>
+      <main id="main" className={`mx-auto max-w-7xl overflow-x-hidden px-4 pt-6 sm:px-6 lg:pb-16 lg:pt-8 ${inThread ? "pb-24" : "pb-32"}`}>
         {children}
       </main>
 
@@ -254,11 +257,11 @@ function AccountMenu() {
         onClick={() => setOpen((o) => !o)}
         aria-label="Account menu"
         aria-expanded={open}
-        className="flex items-center gap-2 rounded-full p-1 pr-1 transition-colors hover:bg-white/5 lg:pr-3"
+        className="flex items-center gap-2 rounded-full p-1 pr-1 transition-colors hover:bg-white/5 xl:pr-3"
       >
         <Avatar name={session.displayName} url={photo?.url} />
-        <span className="hidden max-w-28 truncate text-sm font-semibold text-cream-50 lg:inline">{session.displayName}</span>
-        {session.ageVerified && <BadgeCheck size={16} className="hidden text-gold-300 lg:inline" aria-label="Verified" />}
+        <span className="hidden max-w-28 truncate text-sm font-semibold text-cream-50 xl:inline">{session.displayName}</span>
+        {session.ageVerified && <BadgeCheck size={16} className="hidden text-gold-300 xl:inline" aria-label="Verified" />}
       </button>
       {open && (
         <div className="absolute right-0 top-full mt-2 w-64 border border-white/10 bg-plum-900/95 backdrop-blur-xl animate-[toast-in_0.35s_both] overflow-hidden rounded-3xl p-2 shadow-2xl">

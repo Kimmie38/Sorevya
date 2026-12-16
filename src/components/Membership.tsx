@@ -123,7 +123,7 @@ function FeatureList({ items, highlight = false }: { items: string[]; highlight?
 /** Compact membership band for the landing page; links to /membership. */
 export function MembershipTeaser() {
   return (
-    <section id="membership" className="relative py-20 sm:py-24">
+    <section id="membership" className="relative overflow-hidden py-20 sm:py-24">
       <div aria-hidden="true" className="absolute left-1/2 top-1/2 -z-10 h-80 w-[40rem] -translate-x-1/2 -translate-y-1/2 animate-glow rounded-full bg-gold-500/10 blur-[120px]" />
       <div className="mx-auto max-w-6xl px-5 sm:px-8">
         <div className="grid items-center gap-12 lg:grid-cols-[1fr_1.1fr]">
