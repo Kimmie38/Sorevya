@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { ArrowLeft } from "../icons";
 import { Logo } from "../Logo";
 import { Particles } from "../motion/Particles";
+import { InstallButton } from "../pwa/InstallButton";
 
 /** Full-screen backdrop for the glowing login / register card. */
 export function AuthStage({ children }: { children: ReactNode }) {
@@ -24,11 +25,13 @@ export function AuthStage({ children }: { children: ReactNode }) {
 
       <header className="flex items-center justify-between px-5 pt-[max(1.25rem,env(safe-area-inset-top))] sm:px-10 sm:pt-8">
         <Logo />
-        <Link href="/" className="group inline-flex items-center gap-2 text-sm font-semibold text-cream-300 hover:text-gold-200">
+        <div className="flex items-center gap-3 sm:gap-4">
+          <InstallButton variant="pill" />
+        <Link href="/" aria-label="Back to site" className="group inline-flex items-center gap-2 text-sm font-semibold text-cream-300 hover:text-gold-200">
           <ArrowLeft size={16} className="transition-transform group-hover:-translate-x-1" />
           <span className="hidden sm:inline">Back to site</span>
-          <span className="sm:hidden">Home</span>
         </Link>
+        </div>
       </header>
 
       <main id="main" className="flex flex-1 items-center justify-center px-4 py-8 sm:px-8">

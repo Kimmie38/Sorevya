@@ -100,7 +100,12 @@ function Frame({ children }: { children: ReactNode }) {
           </nav>
 
           <div className="ml-auto flex items-center gap-1 lg:ml-0">
-            <InstallButton variant="link" className="mr-2 hidden xl:inline-flex" />
+            <span className="mr-2 hidden lg:inline-flex">
+              <InstallButton variant="link" />
+            </span>
+            <span className="lg:hidden">
+              <InstallButton variant="icon" />
+            </span>
             <Notifications />
             <AccountMenu />
           </div>
@@ -271,9 +276,6 @@ function AccountMenu() {
               <l.icon size={18} className="text-gold-300" /> {l.label}
             </Link>
           ))}
-          <div className="px-1 py-1 lg:hidden">
-            <InstallButton variant="outline" className="w-full" />
-          </div>
           <button type="button" onClick={signOut} className="mt-1 flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-sm font-medium text-heart-400 hover:bg-heart-500/10">
             <LogOut size={18} /> Sign out
           </button>

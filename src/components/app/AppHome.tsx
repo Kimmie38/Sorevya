@@ -20,7 +20,7 @@ function greeting() {
 export function AppHome() {
   const session = useSession();
   const toast = useToast();
-  const { canPrompt, needsIosSteps, isInstalled } = useInstall();
+  const { canInstall } = useInstall();
   const { unread, incoming, aiCredits, blocked } = useAppData();
   const unreadTotal = Object.values(unread).reduce((a, b) => a + b, 0) + incoming.length;
   const [hello, setHello] = useState("Welcome");
@@ -115,7 +115,7 @@ export function AppHome() {
 
         <div className="space-y-6">
           {/* Install card */}
-          {!isInstalled && (canPrompt || needsIosSteps) && (
+          {canInstall && (
             <Reveal delay={100}>
               <section className="relative overflow-hidden rounded-[2rem] border border-gold-300/30 bg-gradient-to-br from-gold-300/15 via-plum-900 to-plum-900 p-6">
                 <h2 className="font-display text-xl font-semibold text-cream-50">Get the app</h2>

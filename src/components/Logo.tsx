@@ -21,7 +21,7 @@ export function Logo({ size = "md", className = "" }: LogoProps) {
         priority
         className="drop-shadow-[0_0_14px_rgba(252,180,12,0.35)] transition-transform duration-300 group-hover:scale-105"
       />
-      <span className={`font-display font-semibold tracking-[0.08em] text-cream-50 ${text}`}>
+      <span className={`whitespace-nowrap font-display font-semibold tracking-[0.08em] text-cream-50 ${text}`}>
         S
         <span className="relative inline-block">
           O

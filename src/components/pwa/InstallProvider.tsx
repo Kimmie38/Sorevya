@@ -7,20 +7,22 @@ type BeforeInstallPromptEvent = Event & {
   userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
 };
 
-type Platform = "ios" | "android" | "desktop" | "other";
+export type Platform = "ios" | "android" | "desktop" | "other";
+export type Browser = "safari" | "chrome" | "edge" | "samsung" | "firefox" | "opera" | "other";
 
 type InstallState = {
-  /** The browser offered a native install prompt (Chrome, Edge, Samsung Internet, Android). */
+  /** The browser offered its own install prompt (Chrome, Edge, Samsung Internet on Android & desktop). */
   canPrompt: boolean;
-  /** Running as an installed app already. */
+  /** Running as an installed app already: hide every install button. */
   isInstalled: boolean;
-  /** iPhone/iPad Safari: install is manual via Share → Add to Home Screen. */
-  needsIosSteps: boolean;
+  /** Not installed yet: show install buttons (native prompt or our step-by-step guide). */
+  canInstall: boolean;
   platform: Platform;
-  /** Opens the native prompt, or the iOS steps sheet. Resolves true if installed. */
+  browser: Browser;
+  /** Opens the native prompt when available, otherwise the guide. Resolves true if installed. */
   install: () => Promise<boolean>;
-  iosSheetOpen: boolean;
-  closeIosSheet: () => void;
+  guideOpen: boolean;
+  closeGuide: () => void;
   /** A new version of the app is waiting; call to reload into it. */
   updateReady: boolean;
   applyUpdate: () => void;
@@ -34,26 +36,38 @@ export function useInstall() {
   return ctx;
 }
 
-function detectPlatform(): Platform {
+function detect(): { platform: Platform; browser: Browser } {
   const ua = navigator.userAgent;
   const iPadOS = navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1;
-  if (/iPhone|iPad|iPod/.test(ua) || iPadOS) return "ios";
-  if (/Android/.test(ua)) return "android";
-  if (/Windows|Macintosh|Linux|CrOS/.test(ua)) return "desktop";
-  return "other";
+  const platform: Platform = /iPhone|iPad|iPod/.test(ua) || iPadOS ? "ios" : /Android/.test(ua) ? "android" : /Windows|Macintosh|Linux|CrOS/.test(ua) ? "desktop" : "other";
+  const browser: Browser = /SamsungBrowser/.test(ua)
+    ? "samsung"
+    : /Edg(A|iOS)?\//.test(ua)
+      ? "edge"
+      : /OPR\/|Opera/.test(ua)
+        ? "opera"
+        : /Firefox|FxiOS/.test(ua)
+          ? "firefox"
+          : /Chrome|CriOS/.test(ua)
+            ? "chrome"
+            : /Safari/.test(ua)
+              ? "safari"
+              : "other";
+  return { platform, browser };
 }
 
 export function InstallProvider({ children }: { children: ReactNode }) {
   const [deferred, setDeferred] = useState<BeforeInstallPromptEvent | null>(null);
-  const [isInstalled, setInstalled] = useState(false);
-  const [platform, setPlatform] = useState<Platform>("other");
-  const [iosSheetOpen, setIosSheetOpen] = useState(false);
+  const [isInstalled, setInstalled] = useState(true); // assume installed until checked, so nothing flashes
+  const [env, setEnv] = useState<{ platform: Platform; browser: Browser }>({ platform: "other", browser: "other" });
+  const [guideOpen, setGuideOpen] = useState(false);
   const [waiting, setWaiting] = useState<ServiceWorker | null>(null);
 
   useEffect(() => {
-    setPlatform(detectPlatform());
+    setEnv(detect());
     const standalone =
       window.matchMedia?.("(display-mode: standalone)").matches ||
+      window.matchMedia?.("(display-mode: window-controls-overlay)").matches ||
       (navigator as Navigator & { standalone?: boolean }).standalone === true;
     setInstalled(!!standalone);
 
@@ -64,6 +78,7 @@ export function InstallProvider({ children }: { children: ReactNode }) {
     const onInstalled = () => {
       setInstalled(true);
       setDeferred(null);
+      setGuideOpen(false);
     };
     window.addEventListener("beforeinstallprompt", onPrompt);
     window.addEventListener("appinstalled", onInstalled);
@@ -82,7 +97,7 @@ export function InstallProvider({ children }: { children: ReactNode }) {
           });
         })
         .catch(() => {
-          /* install still works where the browser allows it */
+          /* install guide still works */
         });
     }
 
@@ -92,8 +107,6 @@ export function InstallProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  const needsIosSteps = platform === "ios" && !isInstalled;
-
   const install = useCallback(async () => {
     if (deferred) {
       await deferred.prompt();
@@ -101,9 +114,10 @@ export function InstallProvider({ children }: { children: ReactNode }) {
       setDeferred(null);
       return outcome === "accepted";
     }
-    if (needsIosSteps) setIosSheetOpen(true);
+    // No native prompt (iPhone, Firefox, Safari, or Chrome hasn't offered one yet): show the steps
+    setGuideOpen(true);
     return false;
-  }, [deferred, needsIosSteps]);
+  }, [deferred]);
 
   const applyUpdate = useCallback(() => {
     if (!waiting) return;
@@ -116,11 +130,12 @@ export function InstallProvider({ children }: { children: ReactNode }) {
       value={{
         canPrompt: !!deferred,
         isInstalled,
-        needsIosSteps,
-        platform,
+        canInstall: !isInstalled,
+        platform: env.platform,
+        browser: env.browser,
         install,
-        iosSheetOpen,
-        closeIosSheet: () => setIosSheetOpen(false),
+        guideOpen,
+        closeGuide: () => setGuideOpen(false),
         updateReady: !!waiting,
         applyUpdate,
       }}

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { site } from "@/lib/site";
 import { HeroPhone } from "./HeroPhone";
 import { BadgeCheck, ImageLock, ShieldCheck } from "./icons";
+import { InstallButton } from "./pwa/InstallButton";
 import { Particles } from "./motion/Particles";
 
 export function Hero() {
@@ -44,7 +45,11 @@ export function Hero() {
             </a>
           </div>
 
-          <ul className="mt-9 flex flex-wrap items-center justify-center gap-x-6 gap-y-3 text-sm text-cream-300 lg:justify-start">
+          <div className="mt-5 flex animate-fade-up justify-center [animation-delay:700ms] lg:justify-start">
+            <InstallButton variant="link" label="Install the free app on your phone or computer" />
+          </div>
+
+          <ul className="mt-7 flex flex-wrap items-center justify-center gap-x-6 gap-y-3 text-sm text-cream-300 lg:justify-start">
             {[
               { icon: ShieldCheck, label: "Real age verification" },
               { icon: BadgeCheck, label: "Verified badges" },

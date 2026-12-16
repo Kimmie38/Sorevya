@@ -78,6 +78,8 @@ export function SiteHeader() {
           </Link>
         </div>
 
+        <div className="flex items-center gap-1 lg:hidden">
+          <InstallButton variant="pill" className="mr-1" />
         <button
           type="button"
           onClick={() => setOpen((v) => !v)}
@@ -88,6 +90,7 @@ export function SiteHeader() {
         >
           {open ? <X /> : <Menu />}
         </button>
+        </div>
       </div>
 
       {/* Mobile menu */}
@@ -106,7 +109,6 @@ export function SiteHeader() {
               {l.label}
             </Link>
           ))}
-          <InstallButton variant="outline" className="mt-2" />
           <div className="mt-3 grid grid-cols-2 gap-3">
             <Link
               href={site.routes.login}
