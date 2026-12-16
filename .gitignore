@@ -1,9 +1,32 @@
+# Dependencies
 node_modules
+.pnp
+.pnp.*
+
+# Frontend (Next.js)
 .next
 out
 build
+next-env.d.ts
+*.tsbuildinfo
+
+# Backend / other runtimes
+dist
+coverage
+.venv
+venv
+__pycache__
+*.pyc
+bin
+obj
+vendor
+target
+
+# Env
 .env*
 !.env.example
-*.tsbuildinfo
-next-env.d.ts
+
+# Logs & OS
+*.log
 .DS_Store
+Thumbs.db
