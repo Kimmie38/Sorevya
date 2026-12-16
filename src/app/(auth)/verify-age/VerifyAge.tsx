@@ -149,7 +149,7 @@ function SelfieCheck({ onBack, onCaptured }: { onBack: () => void; onCaptured: (
   useEffect(() => {
     if (count === null) return;
     if (count === 0) {
-      // In production the provider's SDK captures and uploads the frame here.
+      // In production the provider's SDK captures and uploads the frame.
       streamRef.current?.getTracks().forEach((t) => t.stop());
       onCaptured();
       return;
