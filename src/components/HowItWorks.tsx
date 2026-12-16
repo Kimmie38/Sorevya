@@ -5,7 +5,7 @@ const steps = [
   {
     n: "01",
     title: "Create your profile",
-    body: "Sign up with your email and choose your profile type: single, couple or group. It takes about two minutes.",
+    body: "Sign up with your email, pick a display name and you're in. It takes about two minutes.",
   },
   {
     n: "02",
@@ -20,7 +20,7 @@ const steps = [
   {
     n: "04",
     title: "Discover & connect",
-    body: "Browse nearby members, join communities and send a connection request. Spark can help with the first message.",
+    body: "Browse nearby members, join communities and send a connection request. Sorevya AI can help with the first message.",
   },
 ];
 

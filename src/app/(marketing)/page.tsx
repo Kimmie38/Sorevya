@@ -6,7 +6,7 @@ import { HowItWorks } from "@/components/HowItWorks";
 import { Marquee } from "@/components/Marquee";
 import { MembershipTeaser } from "@/components/Membership";
 import { SafetyTeaser } from "@/components/Safety";
-import { SparkSection } from "@/components/SparkSection";
+import { AiSection } from "@/components/AiSection";
 
 export default function HomePage() {
   return (
@@ -15,7 +15,7 @@ export default function HomePage() {
       <Marquee />
       <Features />
       <HowItWorks />
-      <SparkSection />
+      <AiSection />
       <SafetyTeaser />
       <MembershipTeaser />
       <FaqTeaser />

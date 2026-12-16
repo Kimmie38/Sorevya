@@ -58,7 +58,6 @@ export async function login(input: { email: string; password: string; remember: 
         ageVerified: false,
         profileComplete: false,
         privacySet: false,
-        invites: [],
       };
   writeSession(session, input.remember);
   return session;
@@ -77,7 +76,6 @@ export type RegisterInput = {
   dob: string;
   lookingFor: string[];
   interests: string[];
-  partnerEmails: string[];
   marketing: boolean;
 };
 
@@ -95,7 +93,6 @@ export async function register(input: RegisterInput): Promise<Session> {
     ageVerified: false,
     profileComplete: false,
     privacySet: false,
-    invites: input.partnerEmails.filter(Boolean).map((email) => ({ email, status: "pending" as const })),
   };
   writeSession(session, true);
   return session;
@@ -130,15 +127,6 @@ export async function runAgeCheck(_method: "selfie" | "id"): Promise<"passed" | 
   const s = readSession();
   if (s) writeSession({ ...s, ageVerified: true });
   return "passed";
-}
-
-/** POST /api/profiles/invites */
-export async function sendPartnerInvite(email: string) {
-  await wait(jitter(700));
-  const s = readSession();
-  if (s && !s.invites.some((i) => i.email === email)) {
-    writeSession({ ...s, invites: [...s.invites, { email, status: "pending" }] });
-  }
 }
 
 /** POST /api/auth/logout */

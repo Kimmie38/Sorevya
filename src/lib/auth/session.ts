@@ -4,7 +4,8 @@
  * set by the API: never in localStorage. Only this mock uses storage.
  */
 
-export type ProfileType = "single" | "couple" | "group";
+/** Sorevya accounts are single, individual profiles only. */
+export type ProfileType = "single";
 
 export type Session = {
   email: string;
@@ -14,7 +15,6 @@ export type Session = {
   ageVerified: boolean;
   profileComplete: boolean;
   privacySet: boolean;
-  invites: { email: string; status: "pending" | "accepted" }[];
 };
 
 const KEY = "sorevya_demo_session";

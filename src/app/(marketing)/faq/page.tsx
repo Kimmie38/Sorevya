@@ -7,7 +7,7 @@ import { site } from "@/lib/site";
 
 export const metadata: Metadata = {
   title: "FAQ",
-  description: "Answers about joining Sorevya, age verification, private photos, couples and groups, Premium billing, Spark AI and the app.",
+  description: "Answers about joining Sorevya, age verification, private photos, Premium billing, Sorevya AI and the app.",
 };
 
 export default function FaqPage() {

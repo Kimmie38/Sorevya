@@ -15,10 +15,9 @@ import {
   type ReactNode,
 } from "react";
 import { ApiError, DEMO_MODE, login, register } from "@/lib/auth/api";
-import type { ProfileType } from "@/lib/auth/session";
 import { ageFrom, isPasswordValid, isValidDisplayName, isValidEmail, latestAllowedDob, MIN_AGE } from "@/lib/auth/validation";
 import { site } from "@/lib/site";
-import { AlertTriangle, ArrowRight, Check, Mail, User, Users } from "../icons";
+import { AlertTriangle, ArrowRight, Mail, User } from "../icons";
 import { useToast } from "../ui/Toast";
 import { Checkbox } from "./fields";
 import { LineField, LinePasswordField } from "./LineField";
@@ -302,16 +301,9 @@ function LoginPane({ onSwitch }: { onSwitch: () => void }) {
   );
 }
 
-const types: { id: ProfileType; label: string; icon: typeof User }[] = [
-  { id: "single", label: "Single", icon: User },
-  { id: "couple", label: "Couple", icon: Users },
-  { id: "group", label: "Group", icon: Users },
-];
-
 function RegisterPane({ onSwitch }: { onSwitch: () => void }) {
   const router = useRouter();
   const toast = useToast();
-  const [type, setType] = useState<ProfileType>("single");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [dob, setDob] = useState("");
@@ -320,11 +312,6 @@ function RegisterPane({ onSwitch }: { onSwitch: () => void }) {
   const [submitted, setSubmitted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    const t = new URLSearchParams(window.location.search).get("type");
-    if (t === "single" || t === "couple" || t === "group") setType(t);
-  }, []);
 
   const age = dob ? ageFrom(dob) : NaN;
   const errs = {
@@ -344,14 +331,13 @@ function RegisterPane({ onSwitch }: { onSwitch: () => void }) {
     setBusy(true);
     try {
       await register({
-        profileType: type,
+        profileType: "single",
         displayName: name.trim(),
         email: email.trim(),
         password,
         dob,
         lookingFor: [],
         interests: [],
-        partnerEmails: [],
         marketing: false,
       });
       toast({ tone: "success", title: "Account created", body: "Now let's confirm your email." });
@@ -368,33 +354,9 @@ function RegisterPane({ onSwitch }: { onSwitch: () => void }) {
         <h1 className="font-display text-3xl font-semibold tracking-wide text-cream-50">Register</h1>
       </Item>
       {error && <Alert>{error}</Alert>}
-      <Item i={1}>
-        <div role="radiogroup" aria-label="Profile type" className="relative grid grid-cols-3 rounded-full border border-white/15 bg-plum-900/70 p-1">
-          <span
-            aria-hidden="true"
-            className="bg-gradient-gold absolute inset-y-1 left-1 w-[calc((100%-0.5rem)/3)] rounded-full shadow-[0_0_16px_rgba(252,180,12,0.5)] transition-transform duration-500 ease-[cubic-bezier(0.3,1.4,0.5,1)]"
-            style={{ transform: `translateX(${types.findIndex((t) => t.id === type) * 100}%)` }}
-          />
-          {types.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              role="radio"
-              aria-checked={type === t.id}
-              onClick={() => setType(t.id)}
-              className={`relative z-10 flex items-center justify-center gap-1.5 rounded-full py-1.5 text-xs font-bold transition-colors ${
-                type === t.id ? "text-plum-950" : "text-cream-300 hover:text-cream-50"
-              }`}
-            >
-              {type === t.id && <Check size={13} />}
-              {t.label}
-            </button>
-          ))}
-        </div>
-      </Item>
       <Item i={2}>
         <LineField
-          label={type === "single" ? "Display name" : type === "couple" ? "Couple name" : "Group name"}
+          label="Display name"
           icon={User}
           autoComplete="nickname"
           maxLength={30}

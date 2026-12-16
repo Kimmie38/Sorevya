@@ -1,6 +1,6 @@
 const rowA = [
   "Socials & meet-ups",
-  "Couples nights",
+  "Speed-dating nights",
   "Live music",
   "Dinner dates",
   "Weekend getaways",
@@ -13,8 +13,8 @@ const rowA = [
 
 const rowB = [
   "Verified singles",
-  "Open-minded couples",
-  "Friendly groups",
+  "Open-minded adults",
+  "Like-minded locals",
   "London",
   "Manchester",
   "Birmingham",

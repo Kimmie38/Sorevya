@@ -3,22 +3,23 @@
 import { useEffect, useState } from "react";
 import { BadgeCheck, Heart, ImageLock, MapPin, MessageCircle, ShieldCheck, Sparkles } from "./icons";
 import { useTypewriter } from "./motion/useTypewriter";
+import { MemberArt } from "./app/MemberArt";
 
 type Profile = {
   name: string;
   meta: string;
   tags: string[];
   badge: string;
-  art: "couple" | "single" | "group";
+  art: number;
 };
 
 const profiles: Profile[] = [
-  { name: "Alex & Sam", meta: "Couple · 31 & 29 · ~4 miles away", tags: ["Jazz bars", "Weekend trips", "Socials"], badge: "Both verified", art: "couple" },
-  { name: "Priya", meta: "Single · 27 · ~2 miles away", tags: ["Comedy nights", "Yoga", "Brunch"], badge: "Verified", art: "single" },
-  { name: "The Northern Social", meta: "Group · 4 members · ~7 miles away", tags: ["Festivals", "Dinner parties", "Travel"], badge: "All verified", art: "group" },
+  { name: "Sam", meta: "31 · Manchester · ~4 miles away", tags: ["Jazz bars", "Weekend trips", "Socials"], badge: "Verified", art: 4 },
+  { name: "Priya", meta: "27 · Leeds · ~2 miles away", tags: ["Comedy nights", "Yoga", "Brunch"], badge: "Verified", art: 0 },
+  { name: "Jordan", meta: "34 · Bristol · ~7 miles away", tags: ["Festivals", "Dinner parties", "Travel"], badge: "Verified", art: 3 },
 ];
 
-const sparkLines = [
+const aiLines = [
   "Important question: best jazz bar in Manchester? Go.",
   "Comedy night or brunch first? I'm flexible… mostly.",
   "Festival season plans? I need a crew with taste.",
@@ -27,7 +28,7 @@ const sparkLines = [
 export function HeroPhone() {
   const [i, setI] = useState(0);
   const [liked, setLiked] = useState(false);
-  const { text } = useTypewriter(sparkLines, { holdMs: 2200 });
+  const { text } = useTypewriter(aiLines, { holdMs: 2200 });
 
   useEffect(() => {
     if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
@@ -73,7 +74,7 @@ export function HeroPhone() {
                 key={i}
                 className={`absolute inset-0 overflow-hidden rounded-3xl shadow-2xl ${liked ? "translate-x-[-120%] -rotate-12 opacity-0 transition-all duration-500 ease-in" : "animate-card-in"}`}
               >
-                <ProfileArt kind={p.art} />
+                <MemberArt seed={p.art} />
                 <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-plum-950 via-plum-950/80 to-transparent p-4 pt-16">
                   <div className="flex items-center gap-2">
                     <h3 className="font-display text-xl font-semibold text-cream-50">{p.name}</h3>
@@ -133,7 +134,7 @@ export function HeroPhone() {
       {/* Floating chips */}
       <div className="glass absolute -left-36 top-44 hidden w-56 animate-float rounded-2xl p-3 shadow-xl md:block lg:-left-24 xl:-left-40">
         <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-gold-200">
-          <Sparkles size={13} /> Spark suggests
+          <Sparkles size={13} /> Sorevya AI suggests
         </p>
         <p className="mt-1.5 min-h-[2.5rem] text-xs leading-snug text-cream-100">
           “{text}
@@ -156,59 +157,5 @@ export function HeroPhone() {
         <span className="text-xs font-semibold text-cream-100">It&apos;s a match!</span>
       </div>
     </div>
-  );
-}
-
-/** Abstract, non-photographic profile art in brand colours (no real people). */
-function ProfileArt({ kind }: { kind: Profile["art"] }) {
-  const id = `pa-${kind}`;
-  const bg =
-    kind === "couple" ? ["#9c0cb4", "#4e0a62"] : kind === "single" ? ["#c026d3", "#6c0c84"] : ["#e46c0c", "#6c0c84"];
-  return (
-    <svg viewBox="0 0 320 320" className="h-full w-full" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-      <defs>
-        <radialGradient id={`${id}-bg`} cx="0.3" cy="0.25" r="0.9">
-          <stop offset="0" stopColor={bg[0]} />
-          <stop offset="0.55" stopColor={bg[1]} />
-          <stop offset="1" stopColor="#13051b" />
-        </radialGradient>
-        <linearGradient id={`${id}-gold`} x1="0" x2="1" y1="0" y2="1">
-          <stop offset="0" stopColor="#fce454" />
-          <stop offset="0.6" stopColor="#fcb40c" />
-          <stop offset="1" stopColor="#e46c0c" />
-        </linearGradient>
-      </defs>
-      <rect width="320" height="320" fill={`url(#${id}-bg)`} />
-      <circle cx="60" cy="60" r="70" fill="#fc9c0c" opacity="0.18" />
-      <g fill={`url(#${id}-gold)`} opacity="0.95">
-        {kind === "couple" && (
-          <>
-            <circle cx="112" cy="112" r="36" />
-            <path d="M36 320c0-88 34-148 76-152 42 4 76 64 76 152Z" />
-            <circle cx="210" cy="124" r="32" />
-            <circle cx="228" cy="88" r="14" />
-            <path d="M140 320c2-80 32-140 70-144 38 4 68 64 70 144Z" />
-          </>
-        )}
-        {kind === "single" && (
-          <>
-            <circle cx="160" cy="118" r="44" />
-            <path d="M118 96c6-40 78-46 92 4 6 30-4 70-10 96-8-30-14-60-40-70-18 14-34 10-42-30Z" opacity="0.8" />
-            <path d="M70 320c0-96 40-150 90-154 50 4 90 58 90 154Z" />
-          </>
-        )}
-        {kind === "group" && (
-          <>
-            <circle cx="80" cy="140" r="26" />
-            <path d="M28 320c0-70 22-118 52-122 30 4 52 52 52 122Z" />
-            <circle cx="240" cy="140" r="26" />
-            <path d="M188 320c0-70 22-118 52-122 30 4 52 52 52 122Z" />
-            <circle cx="160" cy="118" r="32" />
-            <path d="M96 320c0-84 28-138 64-142 36 4 64 58 64 142Z" />
-          </>
-        )}
-      </g>
-      <path d="M162 40c7-11 25-6 22 9-3 12-22 22-22 22s-19-10-22-22c-3-15 15-20 22-9Z" fill="#f80c23" />
-    </svg>
   );
 }

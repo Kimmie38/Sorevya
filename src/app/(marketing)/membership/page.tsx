@@ -10,21 +10,21 @@ import { faqs } from "@/lib/site";
 
 export const metadata: Metadata = {
   title: "Membership & pricing",
-  description: "Join Sorevya free, or go Premium monthly, every three months or annually for unlimited Spark, advanced filters and incognito browsing.",
+  description: "Join Sorevya free, or go Premium monthly, every three months or annually for unlimited Sorevya AI, advanced filters and incognito browsing.",
 };
 
 type Cell = boolean | string;
 
 /** TODO(client): confirm the final free vs premium split (PRD §6.12). */
 const comparison: { feature: string; free: Cell; premium: Cell }[] = [
-  { feature: "Single, couple or group profile", free: true, premium: true },
+  { feature: "Your own verified profile", free: true, premium: true },
   { feature: "Age verification & verified badge", free: true, premium: true },
   { feature: "Search & distance-based discovery", free: true, premium: true },
   { feature: "Communities, posts & listings", free: true, premium: true },
   { feature: "Private messaging with connections", free: true, premium: true },
   { feature: "Private photo sharing (verified, by consent)", free: true, premium: true },
   { feature: "Connection requests", free: "Daily limit", premium: "Unlimited" },
-  { feature: "Spark AI suggestions", free: "3 a day", premium: "Unlimited" },
+  { feature: "Sorevya AI suggestions", free: "3 a day", premium: "Unlimited" },
   { feature: "Advanced filters & saved searches", free: false, premium: true },
   { feature: "See who viewed your profile", free: false, premium: true },
   { feature: "Incognito browsing", free: false, premium: true },
@@ -66,7 +66,7 @@ export default function MembershipPage() {
             Free to join. <span className="text-shimmer-gold">Premium</span> when you want more.
           </>
         }
-        body="Everything you need to meet people is free. Premium adds more reach, more control and unlimited Spark."
+        body="Everything you need to meet people is free. Premium adds more reach, more control and unlimited Sorevya AI."
       />
 
       <section className="relative pb-20">

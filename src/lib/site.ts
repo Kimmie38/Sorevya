@@ -10,7 +10,7 @@ export const site = {
   name: "Sorevya",
   tagline: "Connect freely · Explore together",
   description:
-    "Sorevya is a verified, members-only social and dating community for UK adults aged 18+: singles, couples and groups. Private by design, consent first.",
+    "Sorevya is a verified, members-only social and dating community for single UK adults aged 18+. Private by design, consent first.",
   url: process.env.NEXT_PUBLIC_SITE_URL ?? "https://www.sorevya.com", // TODO(client): confirm domain
   market: "United Kingdom",
   minAge: 18,
@@ -30,7 +30,7 @@ export const site = {
     guidelines: "/community-guidelines",
     safety: "/safety",
     membership: "/membership",
-    spark: "/spark",
+    ai: "/ai",
     faq: "/faq",
     report: "/safety/report",
     ageAssurance: "/safety#age-verification",
@@ -39,7 +39,7 @@ export const site = {
 
 export const navLinks = [
   { label: "Features", href: "/#features" },
-  { label: "Spark AI", href: "/spark" },
+  { label: "Sorevya AI", href: "/ai" },
   { label: "Safety", href: "/safety" },
   { label: "Membership", href: "/membership" },
   { label: "FAQ", href: "/faq" },
@@ -70,20 +70,20 @@ export const plans = {
     name: "Free",
     blurb: "Everything you need to get started and meet people.",
     features: [
-      "Single, couple or group profile",
+      "Your own verified profile",
       "Age verification & verified badge",
       "Search and distance-based discovery",
       "Join communities, posts & listings",
       "Private messaging with your connections",
-      "3 Spark AI suggestions a day",
+      "3 Sorevya AI suggestions a day",
     ],
   },
   premium: {
     name: "Premium",
-    blurb: "More reach, more control and unlimited Spark.",
+    blurb: "More reach, more control and unlimited Sorevya AI.",
     features: [
       "Everything in Free",
-      "Unlimited Spark AI wingman",
+      "Unlimited Sorevya AI",
       "Advanced filters & saved searches",
       "Unlimited connection requests",
       "See who viewed your profile",
@@ -93,27 +93,16 @@ export const plans = {
   },
 };
 
-export type FaqCategory = "General" | "Safety & privacy" | "Membership & billing" | "Spark AI" | "App & account";
+export type FaqCategory = "General" | "Safety & privacy" | "Membership & billing" | "Sorevya AI" | "App & account";
 
-export const faqCategories: FaqCategory[] = ["General", "Safety & privacy", "Membership & billing", "Spark AI", "App & account"];
+export const faqCategories: FaqCategory[] = ["General", "Safety & privacy", "Membership & billing", "Sorevya AI", "App & account"];
 
 export const faqs: { q: string; a: string; category: FaqCategory; featured?: boolean }[] = [
   {
     category: "General",
     featured: true,
     q: "Who can join Sorevya?",
-    a: "Sorevya is for adults aged 18 and over in the United Kingdom. Singles, couples and groups are all welcome. Everyone on a couple or group profile must verify their age and agree to be listed.",
-  },
-  {
-    category: "General",
-    featured: true,
-    q: "Can I join as a couple?",
-    a: "Absolutely. One partner creates the profile and invites the other. The joint profile goes live once both of you have verified and agreed, and either of you can withdraw consent at any time.",
-  },
-  {
-    category: "General",
-    q: "How do group profiles work?",
-    a: "A group profile is created by one member who invites the others. Every participant must verify their age and accept the invitation before the group appears in discovery, and anyone can leave the group at any time.",
+    a: "Sorevya is for single adults aged 18 and over in the United Kingdom. Every account belongs to one person, and every member verifies their age before using private features.",
   },
   {
     category: "General",
@@ -134,6 +123,7 @@ export const faqs: { q: string; a: string; category: FaqCategory; featured?: boo
   },
   {
     category: "Safety & privacy",
+    featured: true,
     q: "Will other members see where I live?",
     a: "No. Discovery shows an approximate distance in miles, never your exact location. You can make your location less precise or hide it completely.",
   },
@@ -151,7 +141,7 @@ export const faqs: { q: string; a: string; category: FaqCategory; featured?: boo
     category: "Membership & billing",
     featured: true,
     q: "Is it free?",
-    a: "Yes. Creating a profile, verifying and meeting people is free. Premium adds extras such as unlimited Spark, advanced filters and incognito browsing, billed monthly, every three months or annually.",
+    a: "Yes. Creating a profile, verifying and meeting people is free. Premium adds extras such as unlimited Sorevya AI, advanced filters and incognito browsing, billed monthly, every three months or annually.",
   },
   {
     category: "Membership & billing",
@@ -164,19 +154,19 @@ export const faqs: { q: string; a: string; category: FaqCategory; featured?: boo
     a: "Payments are processed by a secure, regulated payment provider. Sorevya never sees or stores your full card details.",
   },
   {
-    category: "Spark AI",
-    q: "What is Spark?",
-    a: "Spark is your built-in AI wingman. It suggests openers based on someone's public profile, helps you reply when you're stuck, and polishes your bio. It never sends anything for you, and it never sees your photos.",
+    category: "Sorevya AI",
+    q: "What is Sorevya AI?",
+    a: "Sorevya AI is your built-in AI wingman. It suggests openers based on someone's public profile, helps you reply when you're stuck, and polishes your bio. It never sends anything for you, and it never sees your photos.",
   },
   {
-    category: "Spark AI",
-    q: "What does Spark see?",
-    a: "Only what it needs: the other member's public profile and, if you ask for reply ideas, the last few messages in that chat with names, numbers and locations removed. Spark never sees photos, and nothing is used to train public AI models.",
+    category: "Sorevya AI",
+    q: "What does Sorevya AI see?",
+    a: "Only what it needs: the other member's public profile and, if you ask for reply ideas, the last few messages in that chat with names, numbers and locations removed. Sorevya AI never sees photos, and nothing is used to train public AI models.",
   },
   {
-    category: "Spark AI",
-    q: "How many Spark suggestions do I get?",
-    a: "Free members get a daily allowance of suggestions. Premium members get unlimited Spark.",
+    category: "Sorevya AI",
+    q: "How many Sorevya AI suggestions do I get?",
+    a: "Free members get a daily allowance of suggestions. Premium members get unlimited Sorevya AI.",
   },
   {
     category: "App & account",

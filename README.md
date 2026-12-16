@@ -17,13 +17,16 @@ Requires Node.js 20+.
 
 | Route | What's on it |
 |---|---|
-| `/` `/membership` `/safety` `/spark` `/faq` | Marketing site (`app/(marketing)`, shared header/footer) |
+| `/` `/membership` `/safety` `/ai` `/faq` | Marketing site (`app/(marketing)`, shared header/footer) |
 | `/login` `/register` | One glowing card (`components/auth/AuthFlip.tsx`). "Sign up" / "Sign in" sweeps the colour panel across the card, blurs the old form out and slides the new one in, and updates the URL without a reload. Register: profile type, name, email, DOB (18+ check), password strength, consent. Login: lockout countdown, Caps Lock warning |
 | `/verify-email` | 6-digit code boxes (paste, auto-advance, auto-submit), resend timer, confetti |
 | `/forgot-password` `/reset-password` | Reset request + new password with strength meter |
 | `/verify-age` | Age check: selfie (live camera, oval guide, countdown) or photo ID, processing, verified badge |
-| `/invite?code=` | Couple/group invite landing: accept, log in or decline |
-| `/app` | Signed-in home: setup progress ring, checklist, invites, install card |
+| `/app` | Home: setup progress ring + checklist, quick actions, "new near you" strip, install card |
+| `/app/discover` | Member grid with distance / age / verified / online / interest filters, search, likes, full profile sheet (connect, AI opener, report, block) |
+| `/app/messages` | Inbox + requests tab; chat with typing indicator, read ticks, private-photo requests (accept/decline), blurred private photos with a 10-second watermarked viewer, in-chat Sorevya AI suggestions, "this might come across as pushy" check, mute/report/block. Full-screen on phones |
+| `/app/ai` | Sorevya AI: openers, reply help, bio writer, message coach (score ring), 3-a-day free counter |
+| `/app/profile` | Profile strength, bio/prompts/interests/looking-for editor, public + private photo grids with safety-scan state, privacy settings (location precision, online status, read receipts, who can message, incognito, blocked list, data export, delete account) |
 
 Login/register live in `app/(entry)` on the full-screen `AuthStage`; the other auth pages live in `app/(auth)` with the split-screen `AuthShell`. Interests and partner invites are now collected after sign-up (invites on the app home). The app lives in `app/app` inside `AppShell`
 (sidebar on desktop, bottom tabs on mobile).
@@ -36,6 +39,10 @@ demo hints on screen: set it to `false` when the API is live. The demo session l
 production the session must be an httpOnly cookie set by the API.
 
 Demo tips: any email logs in except password `wrong`; email code `246810`; age check always passes.
+
+App data (members, chats, likes, requests) is sample data in `src/lib/mock/data.ts`, held in memory by
+`components/app/AppData.tsx` (resets on reload). Sorevya AI suggestions come from templates in `src/lib/ai/mock.ts`.
+Every action is commented with the API endpoint that will replace it.
 
 ## PWA (installable on phone and laptop)
 

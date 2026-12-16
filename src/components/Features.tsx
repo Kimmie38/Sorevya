@@ -14,8 +14,8 @@ type Feature = {
 const features: Feature[] = [
   {
     icon: Users,
-    title: "Singles, couples & groups",
-    body: "Join solo, create a joint couple profile, or list as a group. Every person on a shared profile verifies and consents, and can step away at any time.",
+    title: "Made for singles",
+    body: "One person, one verified account. Show your vibe with interests, prompts and photos that you control, and meet people who are here for the same reasons.",
     accent: "gold",
   },
   {
@@ -44,8 +44,8 @@ const features: Feature[] = [
   },
   {
     icon: Sparkles,
-    title: "Spark, your AI wingman",
-    body: "Stuck on what to say? Spark suggests openers and replies in your tone, and helps you write a bio that sounds like you.",
+    title: "Sorevya AI, your wingman",
+    body: "Stuck on what to say? Sorevya AI suggests openers and replies in your tone, and helps you write a bio that sounds like you.",
     accent: "royal",
   },
 ];

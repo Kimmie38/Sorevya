@@ -383,7 +383,7 @@ function Passed() {
         body="Your gold badge is live. Here's what you've unlocked:"
       />
       <ul className="mx-auto mt-6 max-w-xs space-y-2.5 text-left">
-        {["Verified badge on your profile", "Private photo sharing (by consent)", "Couple and group profiles", "Priority trust in discovery"].map((t, i) => (
+        {["Verified badge on your profile", "Private photo sharing (by consent)", "Messaging with verified members", "Priority trust in discovery"].map((t, i) => (
           <li key={t} className="flex animate-fade-up items-center gap-3 text-sm text-cream-100" style={{ animationDelay: `${300 + i * 120}ms` }}>
             <Sparkles size={16} className="shrink-0 text-gold-300" /> {t}
           </li>

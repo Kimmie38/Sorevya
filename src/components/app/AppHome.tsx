@@ -2,14 +2,15 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { sendPartnerInvite } from "@/lib/auth/api";
 import { useSession } from "@/lib/auth/useSession";
-import { isValidEmail } from "@/lib/auth/validation";
-import { ArrowRight, BadgeCheck, Check, Compass, Copy, Lock, Mail, MessageCircle, ShieldCheck, Share, Sparkles, User, Users } from "../icons";
+import { members } from "@/lib/mock/data";
+import { ArrowRight, BadgeCheck, Check, Compass, Lock, Mail, MapPin, MessageCircle, ShieldCheck, Sparkles, User } from "../icons";
 import { Reveal } from "../motion/Reveal";
 import { InstallButton } from "../pwa/InstallButton";
 import { useInstall } from "../pwa/InstallProvider";
 import { useToast } from "../ui/Toast";
+import { useAppData } from "./AppData";
+import { MemberArt } from "./MemberArt";
 
 function greeting() {
   const h = new Date().getHours();
@@ -20,21 +21,19 @@ export function AppHome() {
   const session = useSession();
   const toast = useToast();
   const { canPrompt, needsIosSteps, isInstalled } = useInstall();
+  const { unread, incoming, aiCredits, blocked } = useAppData();
+  const unreadTotal = Object.values(unread).reduce((a, b) => a + b, 0) + incoming.length;
   const [hello, setHello] = useState("Welcome");
   useEffect(() => setHello(greeting()), []);
 
   if (!session) return null;
 
-  const shared = session.profileType !== "single";
   const steps = [
     { id: "account", label: "Create your account", done: true, href: null as string | null, icon: User },
     { id: "email", label: "Confirm your email", done: session.emailVerified, href: "/verify-email", icon: Mail },
     { id: "age", label: "Verify your age", done: session.ageVerified, href: "/verify-age", icon: ShieldCheck },
-    ...(shared
-      ? [{ id: "invite", label: session.profileType === "couple" ? "Invite your partner" : "Invite your group", done: session.invites.length > 0, href: "#invite", icon: Users }]
-      : []),
-    { id: "profile", label: "Complete your profile", done: session.profileComplete, href: null, icon: Sparkles },
-    { id: "privacy", label: "Set your privacy", done: session.privacySet, href: null, icon: Lock },
+    { id: "profile", label: "Complete your profile", done: session.profileComplete, href: "/app/profile", icon: Sparkles },
+    { id: "privacy", label: "Set your privacy", done: session.privacySet, href: "/app/profile?tab=privacy", icon: Lock },
   ];
   const done = steps.filter((s) => s.done).length;
   const pct = Math.round((done / steps.length) * 100);
@@ -54,7 +53,7 @@ export function AppHome() {
             </h1>
             <p className="mt-2 max-w-md text-sm leading-relaxed text-cream-300">
               {pct === 100
-                ? "Your profile is ready. Discovery opens in the next build."
+                ? "Your profile is all set. Go and meet some people!"
                 : `You're ${pct}% set up. ${next ? `Next up: ${next.label.toLowerCase()}.` : ""}`}
             </p>
           </div>
@@ -126,8 +125,6 @@ export function AppHome() {
             </Reveal>
           )}
 
-          {shared && <InviteCard onSent={(email) => toast({ tone: "success", title: "Invite sent", body: `We've emailed ${email}.` })} />}
-
           <Reveal delay={200}>
             <section className="rounded-[2rem] border border-white/[0.07] bg-plum-900/70 p-6">
               <div className="flex items-center gap-3">
@@ -145,27 +142,55 @@ export function AppHome() {
         </div>
       </div>
 
-      {/* Coming next */}
-      <Reveal className="mt-10">
-        <h2 className="font-display text-xl font-semibold text-cream-50">Coming in the next build</h2>
-      </Reveal>
-      <div className="mt-5 grid gap-4 sm:grid-cols-3">
+      {/* Quick actions */}
+      <div className="mt-8 grid gap-4 sm:grid-cols-3">
         {[
-          { icon: Compass, title: "Discover", body: "Verified members near you, by miles, filters and vibe." },
-          { icon: MessageCircle, title: "Messages", body: "Real-time chat with consent-first private photos." },
-          { icon: Sparkles, title: "Spark", body: "Your AI wingman for openers and replies." },
-        ].map(({ icon: Icon, title, body }, i) => (
-          <Reveal key={title} delay={i * 110}>
-            <div className="group relative h-full overflow-hidden rounded-3xl border border-white/[0.07] bg-plum-900/60 p-6">
-              <div aria-hidden="true" className="absolute inset-0 bg-[repeating-linear-gradient(135deg,transparent_0_14px,rgba(255,255,255,0.02)_14px_28px)]" />
-              <span className="relative flex h-11 w-11 items-center justify-center rounded-xl bg-plum-800 text-gold-300 transition-transform duration-500 group-hover:scale-110 group-hover:-rotate-6">
+          { href: "/app/discover", icon: Compass, title: "Discover", body: `${members.filter((m) => m.online).length} people online near you`, tone: "gold" },
+          { href: "/app/messages", icon: MessageCircle, title: "Messages", body: unreadTotal ? `${unreadTotal} new for you` : "You're all caught up", tone: "royal" },
+          { href: "/app/ai", icon: Sparkles, title: "Sorevya AI", body: `${aiCredits} free suggestions left today`, tone: "royal" },
+        ].map(({ href, icon: Icon, title, body, tone }, i) => (
+          <Reveal key={href} delay={i * 110}>
+            <Link href={href} className="group relative flex h-full items-center gap-4 overflow-hidden rounded-3xl border border-white/[0.07] bg-plum-900/60 p-5 transition-all duration-500 hover:-translate-y-1 hover:border-gold-300/40">
+              <span className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl transition-transform duration-500 group-hover:-rotate-6 group-hover:scale-110 ${tone === "gold" ? "bg-gradient-gold text-plum-950" : "bg-gradient-royal text-cream-50"}`}>
                 <Icon size={22} />
               </span>
-              <h3 className="relative mt-4 font-bold text-cream-50">{title}</h3>
-              <p className="relative mt-1.5 text-sm text-cream-300">{body}</p>
-              <span className="relative mt-4 inline-block rounded-full bg-white/5 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-cream-500">Soon</span>
-            </div>
+              <span className="min-w-0 flex-1">
+                <span className="block font-bold text-cream-50">{title}</span>
+                <span className="block truncate text-sm text-cream-300">{body}</span>
+              </span>
+              <ArrowRight size={18} className="text-cream-500 transition-transform group-hover:translate-x-1 group-hover:text-gold-300" />
+            </Link>
           </Reveal>
+        ))}
+      </div>
+
+      {/* New near you */}
+      <Reveal className="mt-10 flex items-end justify-between">
+        <h2 className="font-display text-2xl font-semibold text-cream-50">New near you</h2>
+        <Link href="/app/discover" className="text-sm font-semibold text-gold-300 hover:text-gold-200">See all</Link>
+      </Reveal>
+      <div className="-mx-4 mt-4 flex snap-x gap-4 overflow-x-auto px-4 pb-3 [scrollbar-width:none] sm:mx-0 sm:px-0">
+        {members.filter((m) => !blocked.has(m.id)).slice(0, 8).map((m, i) => (
+          <Link
+            key={m.id}
+            href="/app/discover"
+            className="group relative aspect-[3/4] w-40 shrink-0 snap-start animate-fade-up overflow-hidden rounded-3xl border border-white/[0.07] sm:w-44"
+            style={{ animationDelay: `${i * 70}ms` }}
+          >
+            <div className="absolute inset-0 transition-transform duration-700 group-hover:scale-105">
+              <MemberArt seed={m.art[0]} />
+            </div>
+            <div className="absolute inset-0 bg-gradient-to-t from-plum-950 via-transparent to-transparent" />
+            <div className="absolute inset-x-0 bottom-0 p-3">
+              <p className="flex items-center gap-1 font-semibold text-cream-50">
+                {m.name}, {m.age} {m.verified && <BadgeCheck size={14} className="text-gold-300" />}
+              </p>
+              <p className="flex items-center gap-1 text-[11px] text-cream-300">
+                <MapPin size={11} className="text-gold-300" /> ~{m.miles} mi · {m.city}
+              </p>
+            </div>
+            {m.online && <span className="absolute right-3 top-3 h-2.5 w-2.5 rounded-full bg-emerald-400 ring-2 ring-plum-950" />}
+          </Link>
         ))}
       </div>
     </div>
@@ -207,70 +232,5 @@ function ProgressRing({ pct }: { pct: number }) {
         <span className="text-[10px] font-bold uppercase tracking-wider text-cream-500">set up</span>
       </span>
     </div>
-  );
-}
-
-function InviteCard({ onSent }: { onSent: (email: string) => void }) {
-  const session = useSession();
-  const [email, setEmail] = useState("");
-  const [busy, setBusy] = useState(false);
-  const link = typeof window !== "undefined" ? `${window.location.origin}/invite?code=demo-${(session?.displayName ?? "").length}` : "";
-
-  const share = async () => {
-    const data = { title: "Join me on Sorevya", text: `Join my ${session?.profileType} profile on Sorevya`, url: link };
-    try {
-      if (navigator.share) await navigator.share(data);
-      else {
-        await navigator.clipboard.writeText(link);
-        onSent("your clipboard");
-      }
-    } catch {
-      /* cancelled */
-    }
-  };
-
-  return (
-    <Reveal delay={150}>
-      <section id="invite" className="rounded-[2rem] border border-white/[0.07] bg-plum-900/70 p-6">
-        <h2 className="font-display text-xl font-semibold text-cream-50">{session?.profileType === "couple" ? "Invite your partner" : "Invite your group"}</h2>
-        {session && session.invites.length > 0 && (
-          <ul className="mt-4 space-y-2">
-            {session.invites.map((i) => (
-              <li key={i.email} className="flex items-center justify-between rounded-xl bg-plum-950/50 px-3 py-2 text-sm">
-                <span className="truncate text-cream-100">{i.email}</span>
-                <span className="ml-3 shrink-0 rounded-full bg-gold-300/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-gold-200">{i.status}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-        <form
-          className="mt-4 flex gap-2"
-          onSubmit={async (e) => {
-            e.preventDefault();
-            if (!isValidEmail(email)) return;
-            setBusy(true);
-            await sendPartnerInvite(email);
-            setBusy(false);
-            onSent(email);
-            setEmail("");
-          }}
-        >
-          <input
-            type="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="Their email"
-            aria-label="Email to invite"
-            className="min-w-0 flex-1 rounded-full border border-white/10 bg-plum-950/60 px-4 py-2.5 text-sm text-cream-50 outline-none placeholder:text-cream-500 focus:border-gold-300/60"
-          />
-          <button type="submit" disabled={busy || !isValidEmail(email)} className="bg-gradient-gold rounded-full px-4 text-sm font-bold text-plum-950 disabled:opacity-50">
-            {busy ? "…" : "Send"}
-          </button>
-        </form>
-        <button type="button" onClick={share} className="mt-3 inline-flex items-center gap-2 text-sm font-semibold text-gold-300 hover:text-gold-200">
-          {typeof navigator !== "undefined" && "share" in navigator ? <Share size={16} /> : <Copy size={16} />} Share an invite link instead
-        </button>
-      </section>
-    </Reveal>
   );
 }

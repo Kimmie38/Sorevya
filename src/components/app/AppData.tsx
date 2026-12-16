@@ -1,0 +1,218 @@
+"use client";
+
+import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
+import {
+  cannedReplies,
+  connectedSeed,
+  incomingRequests,
+  initialThreads,
+  notificationsSeed,
+  unreadSeed,
+  type Message,
+} from "@/lib/mock/data";
+
+/**
+ * In-memory app state for the frontend demo (resets on reload).
+ * Each action names the API call that will replace it.
+ */
+
+export type Photo = { id: string; url?: string; seed: number; private: boolean; status: "scanning" | "live" };
+
+export type MyProfile = {
+  bio: string;
+  interests: string[];
+  lookingFor: string[];
+  prompts: { q: string; a: string }[];
+  city: string;
+  photos: Photo[];
+};
+
+export type Privacy = {
+  location: "area" | "approximate" | "hidden";
+  showOnline: boolean;
+  readReceipts: boolean;
+  whoCanMessage: "verified" | "connections";
+  incognito: boolean;
+};
+
+type Notification = { id: string; kind: string; memberId: string; text: string; at: string; read: boolean };
+
+type Ctx = {
+  liked: Set<string>;
+  toggleLike: (id: string) => void;
+  connection: (id: string) => "none" | "sent" | "incoming" | "connected";
+  connect: (id: string) => void;
+  acceptRequest: (id: string) => void;
+  declineRequest: (id: string) => void;
+  blocked: Set<string>;
+  block: (id: string) => void;
+  unblock: (id: string) => void;
+  threads: Record<string, Message[]>;
+  unread: Record<string, number>;
+  markRead: (id: string) => void;
+  send: (id: string, msg: Omit<Message, "id" | "from" | "at">) => void;
+  updateMessage: (threadId: string, msgId: string, patch: Partial<Message>) => void;
+  typing: Record<string, boolean>;
+  incoming: string[];
+  notifications: Notification[];
+  markAllNotificationsRead: () => void;
+  aiCredits: number;
+  spendAiCredit: () => boolean;
+  profile: MyProfile;
+  setProfile: (p: MyProfile) => void;
+  privacy: Privacy;
+  setPrivacy: (p: Privacy) => void;
+};
+
+const AppDataCtx = createContext<Ctx | null>(null);
+
+export function useAppData() {
+  const c = useContext(AppDataCtx);
+  if (!c) throw new Error("useAppData must be used inside <AppDataProvider>");
+  return c;
+}
+
+const now = () => new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+const uid = () => Math.random().toString(36).slice(2, 10);
+
+export const AI_DAILY_FREE = 3;
+
+export function AppDataProvider({ children }: { children: ReactNode }) {
+  const [liked, setLiked] = useState<Set<string>>(new Set(["m2"]));
+  const [conn, setConn] = useState<Record<string, "sent" | "incoming" | "connected">>(() => {
+    const c: Record<string, "sent" | "incoming" | "connected"> = {};
+    connectedSeed.forEach((id) => (c[id] = "connected"));
+    incomingRequests.forEach((id) => (c[id] = "incoming"));
+    return c;
+  });
+  const [blocked, setBlocked] = useState<Set<string>>(new Set());
+  const [threads, setThreads] = useState<Record<string, Message[]>>(initialThreads);
+  const [unread, setUnread] = useState<Record<string, number>>(unreadSeed);
+  const [typing, setTyping] = useState<Record<string, boolean>>({});
+  const [notifications, setNotifications] = useState<Notification[]>(notificationsSeed.map((n) => ({ ...n })));
+  const [aiCredits, setAiCredits] = useState(AI_DAILY_FREE);
+  const [profile, setProfile] = useState<MyProfile>({
+    bio: "",
+    interests: [],
+    lookingFor: [],
+    prompts: [{ q: "My ideal Sunday", a: "" }],
+    city: "",
+    photos: [],
+  });
+  const [privacy, setPrivacy] = useState<Privacy>({
+    location: "approximate",
+    showOnline: true,
+    readReceipts: true,
+    whoCanMessage: "verified",
+    incognito: false,
+  });
+
+  // POST /api/likes/:id
+  const toggleLike = useCallback((id: string) => {
+    setLiked((s) => {
+      const n = new Set(s);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
+      return n;
+    });
+  }, []);
+
+  // POST /api/connections/:id
+  const connect = useCallback((id: string) => setConn((c) => ({ ...c, [id]: "sent" })), []);
+  const acceptRequest = useCallback((id: string) => {
+    setConn((c) => ({ ...c, [id]: "connected" }));
+    setThreads((t) => (t[id] ? t : { ...t, [id]: [{ id: uid(), from: "them", kind: "system", text: "You're now connected. Say hello!", at: now() }] }));
+  }, []);
+  const declineRequest = useCallback((id: string) => {
+    setConn((c) => {
+      const n = { ...c };
+      delete n[id];
+      return n;
+    });
+  }, []);
+
+  // POST /api/blocks/:id: hides them everywhere and revokes shared media
+  const block = useCallback((id: string) => {
+    setBlocked((s) => new Set(s).add(id));
+    setConn((c) => {
+      const n = { ...c };
+      delete n[id];
+      return n;
+    });
+  }, []);
+  const unblock = useCallback((id: string) => {
+    setBlocked((s) => {
+      const n = new Set(s);
+      n.delete(id);
+      return n;
+    });
+  }, []);
+
+  const markRead = useCallback((id: string) => setUnread((u) => (u[id] ? { ...u, [id]: 0 } : u)), []);
+
+  const updateMessage = useCallback((threadId: string, msgId: string, patch: Partial<Message>) => {
+    setThreads((t) => ({ ...t, [threadId]: (t[threadId] ?? []).map((m) => (m.id === msgId ? { ...m, ...patch } : m)) }));
+  }, []);
+
+  // POST /api/threads/:id/messages (realtime via WebSocket)
+  const send = useCallback((id: string, msg: Omit<Message, "id" | "from" | "at">) => {
+    const mine: Message = { ...msg, id: uid(), from: "me", at: now(), status: "sent" };
+    setThreads((t) => ({ ...t, [id]: [...(t[id] ?? []), mine] }));
+    // Simulated delivery, read receipt and reply
+    setTimeout(() => setThreads((t) => ({ ...t, [id]: (t[id] ?? []).map((m) => (m.id === mine.id ? { ...m, status: "delivered" } : m)) })), 700);
+    if (msg.kind === "text" || msg.kind === "photo") {
+      setTimeout(() => {
+        setThreads((t) => ({ ...t, [id]: (t[id] ?? []).map((m) => (m.id === mine.id ? { ...m, status: "read" } : m)) }));
+        setTyping((ty) => ({ ...ty, [id]: true }));
+      }, 1500);
+      setTimeout(() => {
+        setTyping((ty) => ({ ...ty, [id]: false }));
+        const text = cannedReplies[Math.floor(Math.random() * cannedReplies.length)];
+        setThreads((t) => ({ ...t, [id]: [...(t[id] ?? []), { id: uid(), from: "them", kind: "text", text, at: now() }] }));
+      }, 3800);
+    }
+  }, []);
+
+  const markAllNotificationsRead = useCallback(() => setNotifications((n) => n.map((x) => ({ ...x, read: true }))), []);
+
+  // Server-side in production: POST /api/ai/* returns remaining credits
+  const spendAiCredit = useCallback(() => {
+    if (aiCredits <= 0) return false;
+    setAiCredits((c) => Math.max(0, c - 1));
+    return true;
+  }, [aiCredits]);
+
+  const value = useMemo<Ctx>(
+    () => ({
+      liked,
+      toggleLike,
+      connection: (id) => conn[id] ?? "none",
+      connect,
+      acceptRequest,
+      declineRequest,
+      blocked,
+      block,
+      unblock,
+      threads,
+      unread,
+      markRead,
+      send,
+      updateMessage,
+      typing,
+      incoming: Object.entries(conn)
+        .filter(([, v]) => v === "incoming")
+        .map(([k]) => k),
+      notifications,
+      markAllNotificationsRead,
+      aiCredits,
+      spendAiCredit,
+      profile,
+      setProfile,
+      privacy,
+      setPrivacy,
+    }),
+    [liked, toggleLike, conn, connect, acceptRequest, declineRequest, blocked, block, unblock, threads, unread, markRead, send, updateMessage, typing, notifications, markAllNotificationsRead, aiCredits, spendAiCredit, profile, privacy],
+  );
+
+  return <AppDataCtx.Provider value={value}>{children}</AppDataCtx.Provider>;
+}

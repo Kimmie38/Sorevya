@@ -25,8 +25,7 @@ export function Hero() {
           </h1>
 
           <p className="mx-auto mt-6 max-w-xl animate-fade-up text-base leading-relaxed text-cream-300 [animation-delay:440ms] sm:text-lg lg:mx-0">
-            The verified social and dating community for open-minded adults. Singles, couples and groups.
-            Meet people who share your vibe, with real age verification, private photos only by consent, and
+            The verified social and dating community for open-minded single adults. Meet people who share your vibe, with real age verification, private photos only by consent, and
             safety built into every tap.
           </p>
 

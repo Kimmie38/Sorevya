@@ -3,43 +3,36 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, type ComponentType, type ReactNode, type SVGProps } from "react";
+import { useEffect, useRef, useState, type ComponentType, type ReactNode, type SVGProps } from "react";
 import { logout } from "@/lib/auth/api";
 import { useSession } from "@/lib/auth/useSession";
-import { BadgeCheck, Bell, Compass, Home, LogOut, MessageCircle, ShieldCheck, Sparkles, User } from "../icons";
+import { memberById } from "@/lib/mock/data";
+import { BadgeCheck, Bell, Compass, Home, ImageLock, Lock, LogOut, MessageCircle, ShieldCheck, Sparkles, User, Users } from "../icons";
 import { Logo } from "../Logo";
 import { InstallButton } from "../pwa/InstallButton";
 import { useToast } from "../ui/Toast";
+import { AppDataProvider, useAppData } from "./AppData";
+import { MemberArt } from "./MemberArt";
 
-type Item = { label: string; href: string; icon: ComponentType<SVGProps<SVGSVGElement> & { size?: number }>; soon?: boolean };
+type Item = { label: string; short?: string; href: string; icon: ComponentType<SVGProps<SVGSVGElement> & { size?: number }> };
 
-const nav: Item[] = [
+export const appNav: Item[] = [
   { label: "Home", href: "/app", icon: Home },
-  { label: "Discover", href: "/app/discover", icon: Compass, soon: true },
-  { label: "Messages", href: "/app/messages", icon: MessageCircle, soon: true },
-  { label: "Spark", href: "/app/spark", icon: Sparkles, soon: true },
-  { label: "Profile", href: "/app/profile", icon: User, soon: true },
+  { label: "Discover", href: "/app/discover", icon: Compass },
+  { label: "Messages", href: "/app/messages", icon: MessageCircle },
+  { label: "Sorevya AI", short: "AI", href: "/app/ai", icon: Sparkles },
+  { label: "Profile", href: "/app/profile", icon: User },
 ];
 
-/** Signed-in frame: sidebar on desktop, top bar + bottom tabs on mobile. */
+/** Signed-in frame: top navigation bar on desktop, top bar + bottom tabs on phones. */
 export function AppShell({ children }: { children: ReactNode }) {
   const session = useSession();
   const router = useRouter();
   const pathname = usePathname();
-  const toast = useToast();
 
   useEffect(() => {
     if (session === null) router.replace(`/login?next=${encodeURIComponent(pathname || "/app")}`);
   }, [session, router, pathname]);
-
-  const soon = (label: string) => toast({ tone: "info", title: `${label} is coming in the next build`, body: "We're building the app screens next." });
-
-  const signOut = async () => {
-    await logout();
-    navigator.serviceWorker?.controller?.postMessage("CLEAR_CACHES");
-    toast({ tone: "success", title: "Signed out", body: "See you soon." });
-    router.replace("/login");
-  };
 
   if (!session) {
     return (
@@ -49,101 +42,254 @@ export function AppShell({ children }: { children: ReactNode }) {
     );
   }
 
-  const NavLink = ({ item, compact = false }: { item: Item; compact?: boolean }) => {
-    const active = pathname === item.href;
-    const cls = compact
-      ? `relative flex flex-1 flex-col items-center gap-1 py-2 text-[11px] font-semibold transition-colors ${active ? "text-gold-300" : "text-cream-500"}`
-      : `group relative flex items-center gap-3 rounded-2xl px-4 py-3 text-sm font-semibold transition-all ${
-          active ? "bg-gold-300/10 text-gold-200" : "text-cream-300 hover:bg-white/5 hover:text-cream-50"
-        }`;
-    const inner = (
-      <>
-        {compact && active && <span className="absolute -top-px left-1/2 h-0.5 w-8 -translate-x-1/2 rounded-full bg-gold-300 shadow-[0_0_12px_rgba(252,204,12,0.9)]" />}
-        <item.icon size={compact ? 22 : 20} className={active ? "text-gold-300" : ""} />
-        <span>{item.label}</span>
-        {!compact && item.soon && <span className="ml-auto rounded-full bg-white/5 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-cream-500">Soon</span>}
-        {!compact && active && <span className="absolute left-0 top-1/2 h-6 w-1 -translate-y-1/2 rounded-r-full bg-gold-300" />}
-      </>
-    );
-    return item.soon ? (
-      <button type="button" onClick={() => soon(item.label)} className={cls}>
-        {inner}
-      </button>
-    ) : (
-      <Link href={item.href} aria-current={active ? "page" : undefined} className={cls}>
-        {inner}
-      </Link>
-    );
-  };
+  return (
+    <AppDataProvider>
+      <Frame>{children}</Frame>
+    </AppDataProvider>
+  );
+}
+
+function Frame({ children }: { children: ReactNode }) {
+  const pathname = usePathname() ?? "/app";
+  const { unread, incoming } = useAppData();
+  const unreadTotal = Object.values(unread).reduce((a, b) => a + b, 0) + incoming.length;
+  const isActive = (href: string) => (href === "/app" ? pathname === "/app" : pathname.startsWith(href));
+  const inThread = pathname.startsWith("/app/messages");
 
   return (
-    <div className="min-h-dvh lg:grid lg:grid-cols-[17rem_1fr]">
-      {/* Desktop sidebar */}
-      <aside className="sticky top-0 hidden h-dvh flex-col border-r border-white/[0.06] bg-plum-900/60 p-5 backdrop-blur-xl lg:flex">
-        <Logo className="px-2 pt-2" />
-        <nav aria-label="App" className="mt-10 space-y-1">
-          {nav.map((item) => (
-            <NavLink key={item.href} item={item} />
-          ))}
-        </nav>
-        <div className="mt-auto space-y-3">
-          <InstallButton variant="outline" className="w-full" />
-          <Link href="/safety" className="flex items-center gap-3 rounded-2xl px-4 py-3 text-sm font-semibold text-cream-300 hover:bg-white/5">
-            <ShieldCheck size={20} /> Safety Centre
-          </Link>
-          <div className="flex items-center gap-3 rounded-2xl border border-white/[0.07] bg-plum-950/50 p-3">
-            <Avatar name={session.displayName} />
-            <div className="min-w-0 flex-1">
-              <p className="flex items-center gap-1 truncate text-sm font-semibold text-cream-50">
-                {session.displayName}
-                {session.ageVerified && <BadgeCheck size={15} className="shrink-0 text-gold-300" aria-label="Verified" />}
-              </p>
-              <p className="truncate text-xs capitalize text-cream-500">{session.profileType} · Free</p>
-            </div>
-            <button type="button" onClick={signOut} aria-label="Sign out" className="rounded-full p-2 text-cream-500 hover:bg-white/5 hover:text-heart-400">
-              <LogOut size={18} />
-            </button>
+    <div className="relative min-h-dvh">
+      {/* Ambient background */}
+      <div aria-hidden="true" className="pointer-events-none fixed inset-0 -z-10">
+        <div className="absolute -left-40 -top-40 h-[30rem] w-[30rem] rounded-full bg-royal-600/25 blur-[140px]" />
+        <div className="absolute -right-40 top-1/3 h-[26rem] w-[26rem] rounded-full bg-gold-500/10 blur-[140px]" />
+      </div>
+
+      {/* Top bar (desktop: full navigation; phones: logo + actions) */}
+      <header className="sticky top-0 z-40 border-b border-white/[0.06] bg-plum-950/75 pt-[env(safe-area-inset-top)] backdrop-blur-xl">
+        <div className="mx-auto flex h-16 max-w-7xl items-center gap-4 px-4 sm:px-6 lg:h-[4.5rem]">
+          <span className="lg:hidden">
+            <Logo size="sm" />
+          </span>
+          <span className="hidden lg:block">
+            <Logo />
+          </span>
+
+          <nav aria-label="App" className="mx-auto hidden items-center gap-1 rounded-full border border-white/[0.07] bg-plum-900/70 p-1 lg:flex">
+            {appNav.map((item) => {
+              const active = isActive(item.href);
+              const badge = item.href === "/app/messages" ? unreadTotal : 0;
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  aria-current={active ? "page" : undefined}
+                  className={`relative flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold transition-all duration-300 ${
+                    active ? "bg-gradient-gold text-plum-950 shadow-[0_0_20px_rgba(252,180,12,0.45)]" : "text-cream-300 hover:bg-white/5 hover:text-cream-50"
+                  }`}
+                >
+                  <item.icon size={17} />
+                  {item.label}
+                  {badge > 0 && (
+                    <span className={`flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[10px] font-bold ${active ? "bg-plum-950 text-gold-200" : "bg-heart-500 text-cream-50"}`}>
+                      {badge}
+                    </span>
+                  )}
+                </Link>
+              );
+            })}
+          </nav>
+
+          <div className="ml-auto flex items-center gap-1 lg:ml-0">
+            <InstallButton variant="link" className="mr-2 hidden xl:inline-flex" />
+            <Notifications />
+            <AccountMenu />
           </div>
         </div>
-      </aside>
+      </header>
 
-      <div className="flex min-h-dvh flex-col">
-        {/* Mobile top bar */}
-        <header className="sticky top-0 z-30 flex items-center justify-between border-b border-white/[0.06] bg-plum-950/80 px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] backdrop-blur-xl lg:hidden">
-          <Logo size="sm" />
-          <div className="flex items-center gap-1">
-            <button type="button" onClick={() => soon("Notifications")} aria-label="Notifications" className="relative rounded-full p-2.5 text-cream-300 hover:bg-white/5">
-              <Bell size={22} />
-              <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-heart-500" />
-            </button>
-            <button type="button" onClick={signOut} aria-label="Sign out" className="rounded-full p-2.5 text-cream-300 hover:bg-white/5">
-              <LogOut size={20} />
-            </button>
-          </div>
-        </header>
+      <main id="main" className={`mx-auto max-w-7xl px-4 pt-6 sm:px-6 lg:pb-16 lg:pt-8 ${inThread ? "pb-24" : "pb-32"}`}>
+        {children}
+      </main>
 
-        <main id="main" className="flex-1 px-4 pb-32 pt-6 sm:px-8 lg:pb-12 lg:pt-10">
-          {children}
-        </main>
-
-        {/* Mobile bottom tabs */}
-        <nav
-          aria-label="App"
-          className="glass fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-30 flex rounded-3xl px-2 shadow-[0_20px_50px_-15px_rgba(0,0,0,0.8)] lg:hidden"
-        >
-          {nav.map((item) => (
-            <NavLink key={item.href} item={item} compact />
-          ))}
-        </nav>
-      </div>
+      {/* Phone bottom tabs */}
+      <nav
+        aria-label="App"
+        className="glass fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-40 flex rounded-3xl px-1.5 shadow-[0_20px_50px_-15px_rgba(0,0,0,0.85)] lg:hidden"
+      >
+        {appNav.map((item) => {
+          const active = isActive(item.href);
+          const badge = item.href === "/app/messages" ? unreadTotal : 0;
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              aria-current={active ? "page" : undefined}
+              className={`relative flex flex-1 flex-col items-center gap-1 py-2.5 text-[10.5px] font-semibold transition-colors ${active ? "text-gold-300" : "text-cream-500"}`}
+            >
+              {active && <span className="absolute -top-px left-1/2 h-0.5 w-8 -translate-x-1/2 rounded-full bg-gold-300 shadow-[0_0_12px_rgba(252,204,12,0.9)]" />}
+              <span className={`relative transition-transform duration-300 ${active ? "-translate-y-0.5 scale-110" : ""}`}>
+                <item.icon size={22} />
+                {badge > 0 && (
+                  <span className="absolute -right-2.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-heart-500 px-1 text-[9px] font-bold text-cream-50">
+                    {badge}
+                  </span>
+                )}
+              </span>
+              {item.short ?? item.label}
+            </Link>
+          );
+        })}
+      </nav>
     </div>
   );
 }
 
-export function Avatar({ name, size = 40 }: { name: string; size?: number }) {
+function useOutsideClose(open: boolean, close: () => void) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && close();
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && close();
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open, close]);
+  return ref;
+}
+
+const notifIcon = { request: Users, photo: ImageLock, message: MessageCircle, view: User } as Record<string, typeof User>;
+
+function Notifications() {
+  const { notifications, markAllNotificationsRead } = useAppData();
+  const [open, setOpen] = useState(false);
+  const ref = useOutsideClose(open, () => setOpen(false));
+  const count = notifications.filter((n) => !n.read).length;
+
+  return (
+    <div ref={ref} className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-label={`Notifications${count ? `, ${count} unread` : ""}`}
+        aria-expanded={open}
+        className="relative rounded-full p-2.5 text-cream-300 transition-colors hover:bg-white/5 hover:text-cream-50"
+      >
+        <Bell size={21} className={count ? "origin-top animate-[bell_2.4s_ease-in-out_infinite]" : ""} />
+        {count > 0 && <span className="absolute right-2 top-2 h-2.5 w-2.5 rounded-full border-2 border-plum-950 bg-heart-500" />}
+      </button>
+      {open && (
+        <div className="absolute right-0 top-full mt-2 w-[min(22rem,calc(100vw-2rem))] border border-white/10 bg-plum-900/95 backdrop-blur-xl animate-[toast-in_0.35s_both] overflow-hidden rounded-3xl shadow-2xl">
+          <div className="flex items-center justify-between border-b border-white/[0.06] px-5 py-4">
+            <p className="font-bold text-cream-50">Notifications</p>
+            {count > 0 && (
+              <button type="button" onClick={markAllNotificationsRead} className="text-xs font-semibold text-gold-300 hover:text-gold-200">
+                Mark all read
+              </button>
+            )}
+          </div>
+          <ul className="max-h-96 overflow-y-auto p-2">
+            {notifications.map((n) => {
+              const m = memberById(n.memberId);
+              const Icon = notifIcon[n.kind] ?? Bell;
+              return (
+                <li key={n.id}>
+                  <Link
+                    href={n.kind === "message" || n.kind === "photo" ? `/app/messages?c=${n.memberId}` : n.kind === "request" ? "/app/messages?tab=requests" : "/app/discover"}
+                    onClick={() => setOpen(false)}
+                    className="flex items-center gap-3 rounded-2xl p-3 transition-colors hover:bg-white/5"
+                  >
+                    <span className="relative h-11 w-11 shrink-0 overflow-hidden rounded-full">
+                      {m && <MemberArt seed={m.art[0]} />}
+                      <span className="absolute -bottom-0.5 -right-0.5 flex h-5 w-5 items-center justify-center rounded-full border-2 border-plum-900 bg-gold-300 text-plum-950">
+                        <Icon size={10} />
+                      </span>
+                    </span>
+                    <span className="min-w-0 flex-1 text-sm leading-snug text-cream-300">
+                      <strong className="text-cream-50">{m?.name}</strong> {n.text}
+                      <span className="mt-0.5 block text-xs text-cream-500">{n.at}</span>
+                    </span>
+                    {!n.read && <span className="h-2 w-2 shrink-0 rounded-full bg-gold-300" />}
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function AccountMenu() {
+  const session = useSession();
+  const router = useRouter();
+  const toast = useToast();
+  const { profile } = useAppData();
+  const [open, setOpen] = useState(false);
+  const ref = useOutsideClose(open, () => setOpen(false));
+  if (!session) return null;
+
+  const signOut = async () => {
+    setOpen(false);
+    await logout();
+    navigator.serviceWorker?.controller?.postMessage("CLEAR_CACHES");
+    toast({ tone: "success", title: "Signed out", body: "See you soon." });
+    router.replace("/login");
+  };
+
+  const photo = profile.photos.find((p) => !p.private && p.status === "live");
+
+  return (
+    <div ref={ref} className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-label="Account menu"
+        aria-expanded={open}
+        className="flex items-center gap-2 rounded-full p-1 pr-1 transition-colors hover:bg-white/5 lg:pr-3"
+      >
+        <Avatar name={session.displayName} url={photo?.url} />
+        <span className="hidden max-w-28 truncate text-sm font-semibold text-cream-50 lg:inline">{session.displayName}</span>
+        {session.ageVerified && <BadgeCheck size={16} className="hidden text-gold-300 lg:inline" aria-label="Verified" />}
+      </button>
+      {open && (
+        <div className="absolute right-0 top-full mt-2 w-64 border border-white/10 bg-plum-900/95 backdrop-blur-xl animate-[toast-in_0.35s_both] overflow-hidden rounded-3xl p-2 shadow-2xl">
+          <div className="px-3 pb-3 pt-2">
+            <p className="truncate font-semibold text-cream-50">{session.displayName}</p>
+            <p className="truncate text-xs text-cream-500">{session.email} · Free plan</p>
+          </div>
+          {[
+            { href: "/app/profile", label: "My profile", icon: User },
+            { href: "/app/profile?tab=privacy", label: "Privacy & settings", icon: Lock },
+            { href: "/membership", label: "Go Premium", icon: Sparkles },
+            { href: "/safety", label: "Safety Centre", icon: ShieldCheck },
+          ].map((l) => (
+            <Link key={l.href} href={l.href} onClick={() => setOpen(false)} className="flex items-center gap-3 rounded-2xl px-3 py-2.5 text-sm font-medium text-cream-100 hover:bg-white/5">
+              <l.icon size={18} className="text-gold-300" /> {l.label}
+            </Link>
+          ))}
+          <div className="px-1 py-1 lg:hidden">
+            <InstallButton variant="outline" className="w-full" />
+          </div>
+          <button type="button" onClick={signOut} className="mt-1 flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-sm font-medium text-heart-400 hover:bg-heart-500/10">
+            <LogOut size={18} /> Sign out
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function Avatar({ name, size = 36, url }: { name: string; size?: number; url?: string }) {
+  if (url)
+    // eslint-disable-next-line @next/next/no-img-element
+    return <img src={url} alt="" className="shrink-0 rounded-full object-cover ring-2 ring-gold-300/60" style={{ width: size, height: size }} />;
   return (
     <span
-      className="bg-gradient-gold flex shrink-0 items-center justify-center rounded-full font-display font-bold text-plum-950"
+      className="bg-gradient-gold flex shrink-0 items-center justify-center rounded-full font-display font-bold text-plum-950 ring-2 ring-gold-300/30"
       style={{ width: size, height: size, fontSize: size * 0.42 }}
     >
       {name.trim().charAt(0).toUpperCase() || "S"}

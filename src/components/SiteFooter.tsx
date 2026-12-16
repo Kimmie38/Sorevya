@@ -7,7 +7,7 @@ const columns = [
     title: "Sorevya",
     links: [
       { label: "Features", href: "/#features" },
-      { label: "Spark AI", href: "/spark" },
+      { label: "Sorevya AI", href: "/ai" },
       { label: "Membership", href: "/membership" },
       { label: "FAQ", href: "/faq" },
     ],

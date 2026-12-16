@@ -29,7 +29,7 @@ export const metadata: Metadata = {
   },
   description: site.description,
   applicationName: site.name,
-  keywords: ["adult dating UK", "couples dating", "verified dating", "social community", "Sorevya"],
+  keywords: ["adult dating UK", "singles dating", "verified dating", "social community", "Sorevya"],
   appleWebApp: { capable: true, title: site.name, statusBarStyle: "black-translucent" },
   formatDetection: { telephone: false },
   icons: {

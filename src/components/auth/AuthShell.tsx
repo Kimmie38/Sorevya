@@ -10,8 +10,8 @@ import { Particles } from "../motion/Particles";
 const highlights = [
   { icon: ShieldCheck, title: "Verified adults only", body: "Every member passes a real age check before private features unlock." },
   { icon: ImageLock, title: "Your photos, your rules", body: "Private photos move only by consent, through links that expire." },
-  { icon: BadgeCheck, title: "Singles, couples & groups", body: "Join solo or together. Everyone on a shared profile verifies and agrees." },
-  { icon: Sparkles, title: "Spark, your AI wingman", body: "Never stuck for the first message again." },
+  { icon: BadgeCheck, title: "One person, one account", body: "Every profile is a real, verified individual. No shared or fake accounts." },
+  { icon: Sparkles, title: "Sorevya AI, your wingman", body: "Never stuck for the first message again." },
 ];
 
 /** Split-screen frame for every auth page: brand story on the left, form on the right. */

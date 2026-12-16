@@ -4,7 +4,7 @@ import { Particles } from "./motion/Particles";
 
 type Crumb = { label: string; href?: string };
 
-/** Animated header band for inner pages (/membership, /safety, /spark, /faq). */
+/** Animated header band for inner pages (/membership, /safety, /ai, /faq). */
 export function PageHero({
   eyebrow,
   title,
