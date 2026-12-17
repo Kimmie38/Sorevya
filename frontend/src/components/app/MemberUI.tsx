@@ -8,6 +8,7 @@ import { Modal } from "../ui/Modal";
 import { useToast } from "../ui/Toast";
 import { useAppData } from "./AppData";
 import { MemberArt } from "./MemberArt";
+import { MomentsGrid } from "./Moments";
 
 /** Round portrait with optional online dot. */
 export function MemberAvatar({ m, size = 48, ring = false }: { m: Member; size?: number; ring?: boolean }) {
@@ -221,6 +222,13 @@ export function ProfileSheet({ m, onClose }: { m: Member | null; onClose: () => 
                   {t}
                 </span>
               ))}
+            </div>
+
+            <div className="mt-6">
+              <h3 className="mb-2.5 flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-gold-300">
+                Moments
+              </h3>
+              <MomentsGrid memberId={m.id} name={m.name} />
             </div>
 
             {m.privateCount > 0 && (

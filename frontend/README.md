@@ -25,11 +25,12 @@ Requires Node.js 20+.
 | `/verify-email` | 6-digit code boxes (paste, auto-advance, auto-submit), resend timer, confetti |
 | `/forgot-password` `/reset-password` | Reset request + new password with strength meter |
 | `/verify-age` | Age check: selfie (live camera, oval guide, countdown) or photo ID, processing, verified badge |
-| `/app` | Home: setup progress ring + checklist, quick actions, "new near you" strip, install card |
-| `/app/discover` | Member grid with distance / age / verified / online / interest filters, search, likes, full profile sheet (connect, AI opener, report, block) |
+| `/app` | Home feed (Moments): share a photo from your day (Everyone / Matches only, safety-check state), "People for you" strip with match %, photo posts with interests + looking-for, likes (double-tap), comments, connect/message, hide/report; "Someone you might like" cards; setup progress; desktop side column |
+| `/app/match` | Find your match: swipe **up = like**, **down = pass**, **left/right = browse** (never auto-advances). Buttons + arrow keys too, match % from shared interests / looking-for / distance, goal filter, "It's a match!" screen |
+| `/app/discover` | (Grid view, linked from Match) Member grid with distance / age / verified / online / interest filters, search, likes, full profile sheet (connect, AI opener, report, block) |
 | `/app/messages` | Inbox + requests tab; chat with typing indicator, read ticks, private-photo requests (accept/decline), blurred private photos with a 10-second watermarked viewer, in-chat Sorevya AI suggestions, "this might come across as pushy" check, mute/report/block. Full-screen on phones |
 | `/app/ai` | Sorevya AI: openers, reply help, bio writer, message coach (score ring), 3-a-day free counter |
-| `/app/profile` | Profile strength, bio/prompts/interests/looking-for editor, public + private photo grids with safety-scan state, privacy settings (location precision, online status, read receipts, who can message, incognito, blocked list, data export, delete account) |
+| `/app/profile` | Profile strength, Moments tab (your posts, change who sees each one), bio/prompts/interests/looking-for editor, public + private photo grids with safety-scan state, privacy settings (location precision, online status, read receipts, who can message, who can see my moments, incognito, blocked list, data export, delete account) |
 
 Login/register live in `app/(entry)` on the full-screen `AuthStage`; the other auth pages live in `app/(auth)` with the split-screen `AuthShell`. Interests and partner invites are now collected after sign-up (invites on the app home). The app lives in `app/app` inside `AppShell`
 (sidebar on desktop, bottom tabs on mobile).
@@ -44,7 +45,7 @@ production the session must be an httpOnly cookie set by the API.
 Demo tips: any email logs in except password `wrong`; email code `246810`; age check always passes.
 
 App data (members, chats, likes, requests) is sample data in `src/lib/mock/data.ts`, held in memory by
-`components/app/AppData.tsx` (resets on reload). Sorevya AI suggestions come from templates in `src/lib/ai/mock.ts`.
+`components/app/AppData.tsx` (resets on reload). Sample moments live in `src/lib/mock/posts.ts`; the match score is in `src/lib/match.ts` (move it server-side). Sorevya AI suggestions come from templates in `src/lib/ai/mock.ts`.
 Every action is commented with the API endpoint that will replace it.
 
 ## PWA (installable on phone and laptop)
@@ -56,7 +57,7 @@ Every action is commented with the API endpoint that will replace it.
   detects iPhone, and surfaces "update available".
 - `InstallBanner` (slides up after 12s, snoozes 7 days), `InstallButton` (header, final CTA, app sidebar, app home)
   and an iPhone "Share → Add to Home Screen" steps sheet.
-- `app/manifest.ts`: opens at `/app`, with Discover / Messages / Safety shortcuts.
+- `app/manifest.ts`: opens at `/app`, with Find your match / Messages / Safety shortcuts.
 - Install needs **HTTPS** (or `localhost`). To test on your phone during development, use `npm run build && npm start`
   behind an HTTPS tunnel, or deploy to a preview URL.
 

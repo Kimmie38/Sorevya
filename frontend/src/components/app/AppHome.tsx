@@ -1,236 +1,304 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { useSession } from "@/lib/auth/useSession";
-import { members } from "@/lib/mock/data";
-import { ArrowRight, BadgeCheck, Check, Compass, Lock, Mail, MapPin, MessageCircle, ShieldCheck, Sparkles, User } from "../icons";
-import { Reveal } from "../motion/Reveal";
+import { matchScore, sharedInterests } from "@/lib/match";
+import { members, type Member } from "@/lib/mock/data";
+import { ArrowRight, BadgeCheck, Flame, Lock, Mail, MapPin, ShieldCheck, Sparkles, X } from "../icons";
 import { InstallButton } from "../pwa/InstallButton";
 import { useInstall } from "../pwa/InstallProvider";
-import { useToast } from "../ui/Toast";
 import { useAppData } from "./AppData";
 import { MemberArt } from "./MemberArt";
+import { ProfileSheet } from "./MemberUI";
+import { Composer, PostCard } from "./Moments";
 
-function greeting() {
-  const h = new Date().getHours();
-  return h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
-}
-
+/**
+ * Home = the Moments feed (Facebook-style): photos people share from their day,
+ * with who they are, their interests and what they're looking for.
+ */
 export function AppHome() {
   const session = useSession();
-  const toast = useToast();
-  const { canInstall } = useInstall();
-  const { unread, incoming, aiCredits, blocked } = useAppData();
-  const unreadTotal = Object.values(unread).reduce((a, b) => a + b, 0) + incoming.length;
-  const [hello, setHello] = useState("Welcome");
-  useEffect(() => setHello(greeting()), []);
+  const { posts, canSee, blocked, profile, aiCredits, connection } = useAppData();
+  const [open, setOpen] = useState<Member | null>(null);
+  const [tab, setTab] = useState<"all" | "matches">("all");
+
+  const me = { interests: profile.interests, lookingFor: profile.lookingFor };
+  const people = useMemo(
+    () =>
+      members
+        .filter((m) => !blocked.has(m.id))
+        .map((m) => ({ m, score: matchScore(m, me) }))
+        .sort((a, b) => b.score - a.score),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [blocked, profile.interests, profile.lookingFor],
+  );
+
+  const feed = posts.filter((p) => p.by === "me" || (!blocked.has(p.by) && canSee(p))).filter((p) => tab === "all" || p.by === "me" || connection(p.by) === "connected");
 
   if (!session) return null;
 
-  const steps = [
-    { id: "account", label: "Create your account", done: true, href: null as string | null, icon: User },
-    { id: "email", label: "Confirm your email", done: session.emailVerified, href: "/verify-email", icon: Mail },
-    { id: "age", label: "Verify your age", done: session.ageVerified, href: "/verify-age", icon: ShieldCheck },
-    { id: "profile", label: "Complete your profile", done: session.profileComplete, href: "/app/profile", icon: Sparkles },
-    { id: "privacy", label: "Set your privacy", done: session.privacySet, href: "/app/profile?tab=privacy", icon: Lock },
-  ];
-  const done = steps.filter((s) => s.done).length;
-  const pct = Math.round((done / steps.length) * 100);
-  const next = steps.find((s) => !s.done);
-
   return (
-    <div className="mx-auto max-w-5xl">
-      {/* Greeting */}
-      <section className="relative overflow-hidden rounded-[2rem] border border-white/[0.07] bg-gradient-to-br from-royal-600/50 via-plum-850 to-plum-950 p-6 sm:p-9">
-        <div aria-hidden="true" className="absolute -right-20 -top-20 h-72 w-72 animate-orbit rounded-full bg-gold-400/25 blur-3xl" />
-        <div className="relative flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
-          <div className="animate-fade-up">
-            <p className="text-sm font-semibold text-gold-200">{hello},</p>
-            <h1 className="mt-1 flex flex-wrap items-center gap-2 font-display text-3xl font-semibold tracking-wide text-cream-50 sm:text-4xl">
-              {session.displayName}
-              {session.ageVerified && <BadgeCheck size={30} className="text-gold-300" aria-label="Verified" />}
-            </h1>
-            <p className="mt-2 max-w-md text-sm leading-relaxed text-cream-300">
-              {pct === 100
-                ? "Your profile is all set. Go and meet some people!"
-                : `You're ${pct}% set up. ${next ? `Next up: ${next.label.toLowerCase()}.` : ""}`}
-            </p>
-          </div>
-          <ProgressRing pct={pct} />
-        </div>
-      </section>
+    <div className="mx-auto grid max-w-6xl gap-8 lg:grid-cols-[minmax(0,36rem)_20rem] lg:justify-center xl:gap-12">
+      {/* Feed column */}
+      <div className="mx-auto w-full min-w-0 max-w-xl space-y-5">
+        <SetupCard compact />
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-[1.25fr_1fr]">
-        {/* Setup checklist */}
-        <Reveal>
-          <section className="h-full rounded-[2rem] border border-white/[0.07] bg-plum-900/70 p-6 sm:p-7">
-            <h2 className="font-display text-xl font-semibold text-cream-50">Finish setting up</h2>
-            <ol className="mt-5 space-y-2.5">
-              {steps.map((s, i) => {
-                const isNext = s === next;
-                const body = (
-                  <>
-                    <span
-                      className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-all ${
-                        s.done ? "bg-emerald-400/15 text-emerald-300" : isNext ? "bg-gold-300 text-plum-950" : "bg-plum-800 text-cream-500"
-                      }`}
-                    >
-                      {s.done ? <Check size={18} /> : <s.icon size={18} />}
-                    </span>
-                    <span className={`flex-1 text-sm font-semibold ${s.done ? "text-cream-500 line-through decoration-cream-500/40" : "text-cream-50"}`}>{s.label}</span>
-                    {!s.done && (isNext ? <ArrowRight size={18} className="text-gold-300" /> : !s.href && <span className="text-[10px] font-bold uppercase tracking-wider text-cream-500">Soon</span>)}
-                  </>
-                );
-                const cls = `flex w-full animate-fade-up items-center gap-3 rounded-2xl border p-3 text-left transition-all ${
-                  isNext ? "border-gold-300/40 bg-gold-300/[0.06] hover:bg-gold-300/10" : "border-transparent hover:bg-white/[0.03]"
-                }`;
-                const style = { animationDelay: `${i * 80}ms` };
-                return (
-                  <li key={s.id}>
-                    {s.done || !s.href ? (
-                      <button
-                        type="button"
-                        className={cls}
-                        style={style}
-                        onClick={() => !s.done && toast({ tone: "info", title: `${s.label} opens in the next build` })}
-                      >
-                        {body}
-                      </button>
-                    ) : s.href.startsWith("#") ? (
-                      <a href={s.href} className={cls} style={style}>
-                        {body}
-                      </a>
-                    ) : (
-                      <Link href={s.href} className={cls} style={style}>
-                        {body}
-                      </Link>
-                    )}
-                  </li>
-                );
-              })}
-            </ol>
-          </section>
-        </Reveal>
+        <Composer />
 
-        <div className="space-y-6">
-          {/* Install card */}
-          {canInstall && (
-            <Reveal delay={100}>
-              <section className="relative overflow-hidden rounded-[2rem] border border-gold-300/30 bg-gradient-to-br from-gold-300/15 via-plum-900 to-plum-900 p-6">
-                <h2 className="font-display text-xl font-semibold text-cream-50">Get the app</h2>
-                <p className="mt-1.5 text-sm text-cream-300">Install Sorevya for a full-screen app with notifications. No app store needed.</p>
-                <InstallButton variant="gold" className="mt-5" />
-              </section>
-            </Reveal>
-          )}
-
-          <Reveal delay={200}>
-            <section className="rounded-[2rem] border border-white/[0.07] bg-plum-900/70 p-6">
-              <div className="flex items-center gap-3">
-                <span className="bg-gradient-royal flex h-10 w-10 items-center justify-center rounded-xl text-cream-50">
-                  <ShieldCheck size={20} />
-                </span>
-                <h2 className="font-bold text-cream-50">Safety, always on</h2>
-              </div>
-              <p className="mt-3 text-sm leading-relaxed text-cream-300">Report anything in two taps, block anyone instantly, and get urgent help with image abuse.</p>
-              <Link href="/safety" className="mt-4 inline-flex items-center gap-1.5 text-sm font-semibold text-gold-300 hover:text-gold-200">
-                Visit the Safety Centre <ArrowRight size={16} />
-              </Link>
-            </section>
-          </Reveal>
-        </div>
-      </div>
-
-      {/* Quick actions */}
-      <div className="mt-8 grid gap-4 sm:grid-cols-3">
-        {[
-          { href: "/app/discover", icon: Compass, title: "Discover", body: `${members.filter((m) => m.online).length} people online near you`, tone: "gold" },
-          { href: "/app/messages", icon: MessageCircle, title: "Messages", body: unreadTotal ? `${unreadTotal} new for you` : "You're all caught up", tone: "royal" },
-          { href: "/app/ai", icon: Sparkles, title: "Sorevya AI", body: `${aiCredits} free suggestions left today`, tone: "royal" },
-        ].map(({ href, icon: Icon, title, body, tone }, i) => (
-          <Reveal key={href} delay={i * 110}>
-            <Link href={href} className="group relative flex h-full items-center gap-4 overflow-hidden rounded-3xl border border-white/[0.07] bg-plum-900/60 p-5 transition-all duration-500 hover:-translate-y-1 hover:border-gold-300/40">
-              <span className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl transition-transform duration-500 group-hover:-rotate-6 group-hover:scale-110 ${tone === "gold" ? "bg-gradient-gold text-plum-950" : "bg-gradient-royal text-cream-50"}`}>
-                <Icon size={22} />
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block font-bold text-cream-50">{title}</span>
-                <span className="block truncate text-sm text-cream-300">{body}</span>
-              </span>
-              <ArrowRight size={18} className="text-cream-500 transition-transform group-hover:translate-x-1 group-hover:text-gold-300" />
+        {/* People for you */}
+        <section>
+          <div className="flex items-end justify-between">
+            <h2 className="font-display text-xl font-semibold text-cream-50">People for you</h2>
+            <Link href="/app/match" className="text-sm font-semibold text-gold-300 hover:text-gold-200">
+              Find your match
             </Link>
-          </Reveal>
-        ))}
+          </div>
+          <div className="-mx-4 mt-3 flex snap-x gap-3 overflow-x-auto px-4 pb-2 [scrollbar-width:none] sm:mx-0 sm:px-0">
+            {people.slice(0, 8).map(({ m, score }, i) => (
+              <button
+                key={m.id}
+                type="button"
+                onClick={() => setOpen(m)}
+                className="group relative aspect-[3/4] w-32 shrink-0 snap-start animate-fade-up overflow-hidden rounded-3xl border border-white/[0.07] text-left sm:w-36"
+                style={{ animationDelay: `${i * 60}ms` }}
+              >
+                <div className="absolute inset-0 transition-transform duration-700 group-hover:scale-105">
+                  <MemberArt seed={m.art[0]} />
+                </div>
+                <div className="absolute inset-0 bg-gradient-to-t from-plum-950 via-transparent to-transparent" />
+                <span className="absolute left-2 top-2 flex items-center gap-1 rounded-full bg-plum-950/70 px-2 py-0.5 text-[10px] font-bold text-gold-200 backdrop-blur">
+                  <Flame size={11} /> {score}%
+                </span>
+                {m.online && <span className="absolute right-2.5 top-2.5 h-2.5 w-2.5 rounded-full bg-emerald-400 ring-2 ring-plum-950" />}
+                <div className="absolute inset-x-0 bottom-0 p-2.5">
+                  <p className="flex items-center gap-1 truncate text-sm font-semibold text-cream-50">
+                    {m.name}, {m.age} {m.verified && <BadgeCheck size={13} className="shrink-0 text-gold-300" />}
+                  </p>
+                  <p className="truncate text-[10px] text-cream-300">{m.lookingFor[0]}</p>
+                </div>
+              </button>
+            ))}
+          </div>
+        </section>
+
+        {/* Feed tabs */}
+        <div className="flex gap-1 rounded-full border border-white/[0.07] bg-plum-900/60 p-1" role="tablist">
+          {(
+            [
+              ["all", "For you"],
+              ["matches", "From matches"],
+            ] as const
+          ).map(([v, label]) => (
+            <button
+              key={v}
+              type="button"
+              role="tab"
+              aria-selected={tab === v}
+              onClick={() => setTab(v)}
+              className={`h-9 flex-1 rounded-full text-sm font-semibold transition-all ${tab === v ? "bg-gradient-gold text-plum-950" : "text-cream-300 hover:text-cream-50"}`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        {feed.length === 0 && (
+          <p className="rounded-[1.75rem] border border-white/[0.07] p-8 text-center text-sm text-cream-500">
+            Nothing here yet. Match with people to see their private moments.
+          </p>
+        )}
+
+        {feed.map((p, i) => {
+          const suggestion = i % 3 === 2 ? people[Math.floor(i / 3) % people.length] : null;
+          return (
+            <Fragment key={p.id}>
+              <PostCard post={p} index={i} onOpenMember={setOpen} />
+              {suggestion && tab === "all" && <SuggestionCard m={suggestion.m} score={suggestion.score} onOpen={() => setOpen(suggestion.m)} />}
+            </Fragment>
+          );
+        })}
+
+        {feed.length > 0 && <p className="py-6 text-center text-xs text-cream-500">You&apos;re all caught up ✨</p>}
       </div>
 
-      {/* New near you */}
-      <Reveal className="mt-10 flex items-end justify-between">
-        <h2 className="font-display text-2xl font-semibold text-cream-50">New near you</h2>
-        <Link href="/app/discover" className="text-sm font-semibold text-gold-300 hover:text-gold-200">See all</Link>
-      </Reveal>
-      <div className="-mx-4 mt-4 flex snap-x gap-4 overflow-x-auto px-4 pb-3 [scrollbar-width:none] sm:mx-0 sm:px-0">
-        {members.filter((m) => !blocked.has(m.id)).slice(0, 8).map((m, i) => (
-          <Link
-            key={m.id}
-            href="/app/discover"
-            className="group relative aspect-[3/4] w-40 shrink-0 snap-start animate-fade-up overflow-hidden rounded-3xl border border-white/[0.07] sm:w-44"
-            style={{ animationDelay: `${i * 70}ms` }}
-          >
-            <div className="absolute inset-0 transition-transform duration-700 group-hover:scale-105">
-              <MemberArt seed={m.art[0]} />
-            </div>
-            <div className="absolute inset-0 bg-gradient-to-t from-plum-950 via-transparent to-transparent" />
-            <div className="absolute inset-x-0 bottom-0 p-3">
-              <p className="flex items-center gap-1 font-semibold text-cream-50">
-                {m.name}, {m.age} {m.verified && <BadgeCheck size={14} className="text-gold-300" />}
-              </p>
-              <p className="flex items-center gap-1 text-[11px] text-cream-300">
-                <MapPin size={11} className="text-gold-300" /> ~{m.miles} mi · {m.city}
-              </p>
-            </div>
-            {m.online && <span className="absolute right-3 top-3 h-2.5 w-2.5 rounded-full bg-emerald-400 ring-2 ring-plum-950" />}
-          </Link>
-        ))}
-      </div>
+      {/* Side column (desktop) */}
+      <aside className="hidden lg:block">
+        <div className="sticky top-24 space-y-5">
+          <MatchCta />
+          <SetupCard />
+          <InstallCard />
+          <section className="rounded-[1.75rem] border border-white/[0.07] bg-plum-900/70 p-5">
+            <h2 className="flex items-center gap-2 font-bold text-cream-50">
+              <Sparkles size={18} className="text-royal-200" /> Sorevya AI
+            </h2>
+            <p className="mt-1.5 text-sm text-cream-300">Stuck on what to say? Get an opener from someone&apos;s moment. {aiCredits} free today.</p>
+            <Link href="/app/ai" className="mt-3 inline-flex items-center gap-1.5 text-sm font-semibold text-gold-300 hover:text-gold-200">
+              Open Sorevya AI <ArrowRight size={15} />
+            </Link>
+          </section>
+          <section className="rounded-[1.75rem] border border-white/[0.07] bg-plum-900/70 p-5">
+            <h2 className="flex items-center gap-2 font-bold text-cream-50">
+              <ShieldCheck size={18} className="text-gold-300" /> Safety, always on
+            </h2>
+            <p className="mt-1.5 text-sm text-cream-300">Every photo is safety-checked. Report or block from any post in two taps.</p>
+            <Link href="/safety" className="mt-3 inline-flex items-center gap-1.5 text-sm font-semibold text-gold-300 hover:text-gold-200">
+              Safety Centre <ArrowRight size={15} />
+            </Link>
+          </section>
+        </div>
+      </aside>
+
+      <ProfileSheet m={open} onClose={() => setOpen(null)} />
     </div>
   );
 }
 
-function ProgressRing({ pct }: { pct: number }) {
+function MatchCta() {
+  return (
+    <Link
+      href="/app/match"
+      className="group relative block overflow-hidden rounded-[1.75rem] border border-gold-300/30 bg-gradient-to-br from-royal-600/60 via-plum-850 to-plum-950 p-5"
+    >
+      <div aria-hidden="true" className="absolute -right-10 -top-10 h-40 w-40 animate-orbit rounded-full bg-gold-400/25 blur-3xl" />
+      <div className="relative">
+        <span className="bg-gradient-gold flex h-11 w-11 items-center justify-center rounded-2xl text-plum-950 transition-transform group-hover:-rotate-6 group-hover:scale-110">
+          <Flame size={22} />
+        </span>
+        <h2 className="mt-3 font-display text-xl font-semibold text-cream-50">Find your match</h2>
+        <p className="mt-1 text-sm text-cream-300">Swipe up if you like them, down to pass. People who share your interests, near you.</p>
+        <span className="mt-3 inline-flex items-center gap-1.5 text-sm font-bold text-gold-200">
+          Start <ArrowRight size={15} className="transition-transform group-hover:translate-x-1" />
+        </span>
+      </div>
+    </Link>
+  );
+}
+
+function InstallCard() {
+  const { canInstall } = useInstall();
+  if (!canInstall) return null;
+  return (
+    <section className="rounded-[1.75rem] border border-gold-300/30 bg-gradient-to-br from-gold-300/15 via-plum-900 to-plum-900 p-5">
+      <h2 className="font-bold text-cream-50">Get the app</h2>
+      <p className="mt-1 text-sm text-cream-300">Full-screen, with notifications. No app store needed.</p>
+      <InstallButton variant="gold" className="mt-4" />
+    </section>
+  );
+}
+
+function SuggestionCard({ m, score, onOpen }: { m: Member; score: number; onOpen: () => void }) {
+  const { profile } = useAppData();
+  const shared = sharedInterests(m, profile);
+  return (
+    <section className="animate-fade-up overflow-hidden rounded-[1.75rem] border border-gold-300/25 bg-gradient-to-br from-gold-300/[0.08] via-plum-900/80 to-plum-900/80 p-4">
+      <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-gold-300">
+        <Flame size={13} /> Someone you might like
+      </p>
+      <div className="mt-3 flex items-center gap-4">
+        <button type="button" onClick={onOpen} className="relative h-24 w-20 shrink-0 overflow-hidden rounded-2xl" aria-label={`Open ${m.name}'s profile`}>
+          <MemberArt seed={m.art[0]} />
+        </button>
+        <div className="min-w-0 flex-1">
+          <p className="flex items-center gap-1 font-display text-lg font-semibold text-cream-50">
+            <span className="truncate">
+              {m.name}, {m.age}
+            </span>
+            {m.verified && <BadgeCheck size={16} className="shrink-0 text-gold-300" />}
+          </p>
+          <p className="flex items-center gap-1 text-xs text-cream-300">
+            <MapPin size={12} className="text-gold-300" /> ~{m.miles} mi · {m.city} · <span className="font-bold text-gold-200">{score}% match</span>
+          </p>
+          <p className="mt-1.5 line-clamp-2 text-xs text-cream-300">
+            {shared.length ? `You both like ${shared.slice(0, 2).join(" and ").toLowerCase()}.` : m.bio}
+          </p>
+        </div>
+      </div>
+      <div className="mt-3 grid grid-cols-2 gap-2">
+        <button type="button" onClick={onOpen} className="h-10 rounded-full border border-white/10 text-sm font-semibold text-cream-100 hover:bg-white/5">
+          View profile
+        </button>
+        <Link href={`/app/match?m=${m.id}`} className="bg-gradient-gold flex h-10 items-center justify-center rounded-full text-sm font-bold text-plum-950">
+          Swipe on {m.name}
+        </Link>
+      </div>
+    </section>
+  );
+}
+
+/** Account setup progress. Compact version sits on top of the feed on phones. */
+function SetupCard({ compact = false }: { compact?: boolean }) {
+  const session = useSession();
+  const [hide, setHide] = useState(false);
   const [shown, setShown] = useState(0);
+  const steps = session
+    ? [
+        { label: "Confirm your email", done: session.emailVerified, href: "/verify-email", icon: Mail },
+        { label: "Verify your age", done: session.ageVerified, href: "/verify-age", icon: ShieldCheck },
+        { label: "Complete your profile", done: session.profileComplete, href: "/app/profile", icon: Sparkles },
+        { label: "Set your privacy", done: session.privacySet, href: "/app/profile?tab=privacy", icon: Lock },
+      ]
+    : [];
+  const done = steps.filter((s) => s.done).length + 1;
+  const pct = Math.round((done / (steps.length + 1)) * 100);
+  const next = steps.find((s) => !s.done);
   useEffect(() => {
     const id = setTimeout(() => setShown(pct), 250);
     return () => clearTimeout(id);
   }, [pct]);
-  const c = 2 * Math.PI * 42;
-  return (
-    <div className="relative h-32 w-32 shrink-0 self-center sm:self-auto">
-      <svg viewBox="0 0 100 100" className="h-full w-full -rotate-90">
-        <circle cx="50" cy="50" r="42" fill="none" stroke="rgba(255,255,255,0.1)" strokeWidth="8" />
-        <circle
-          cx="50"
-          cy="50"
-          r="42"
-          fill="none"
-          stroke="url(#ring-g)"
-          strokeWidth="8"
-          strokeLinecap="round"
-          strokeDasharray={c}
-          strokeDashoffset={c - (c * shown) / 100}
-          className="transition-[stroke-dashoffset] duration-[1400ms] ease-out"
-        />
-        <defs>
-          <linearGradient id="ring-g" x1="0" x2="1">
-            <stop offset="0" stopColor="#fce454" />
-            <stop offset="1" stopColor="#fc9c0c" />
-          </linearGradient>
-        </defs>
+
+  if (!session || !next || hide) return null;
+
+  const c = 2 * Math.PI * 20;
+  const ring = (
+    <span className="relative h-12 w-12 shrink-0">
+      <svg viewBox="0 0 48 48" className="h-full w-full -rotate-90">
+        <circle cx="24" cy="24" r="20" fill="none" stroke="rgba(255,255,255,0.1)" strokeWidth="5" />
+        <circle cx="24" cy="24" r="20" fill="none" stroke="#fccc0c" strokeWidth="5" strokeLinecap="round" strokeDasharray={c} strokeDashoffset={c - (c * shown) / 100} className="transition-[stroke-dashoffset] duration-[1200ms] ease-out" />
       </svg>
-      <span className="absolute inset-0 flex flex-col items-center justify-center">
-        <span className="font-display text-3xl font-semibold text-cream-50">{pct}%</span>
-        <span className="text-[10px] font-bold uppercase tracking-wider text-cream-500">set up</span>
-      </span>
-    </div>
+      <span className="absolute inset-0 flex items-center justify-center text-[11px] font-bold text-cream-50">{pct}%</span>
+    </span>
+  );
+
+  if (compact)
+    return (
+      <section className="flex items-center gap-3 rounded-[1.75rem] border border-gold-300/25 bg-gold-300/[0.05] p-3.5 lg:hidden">
+        {ring}
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-semibold text-cream-50">Finish setting up</p>
+          <p className="truncate text-xs text-cream-300">Next: {next.label.toLowerCase()}</p>
+        </div>
+        <Link href={next.href} className="bg-gradient-gold flex h-9 shrink-0 items-center rounded-full px-4 text-xs font-bold text-plum-950">
+          Go
+        </Link>
+        <button type="button" aria-label="Hide" onClick={() => setHide(true)} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-cream-500 hover:text-cream-100">
+          <X size={16} />
+        </button>
+      </section>
+    );
+
+  return (
+    <section className="rounded-[1.75rem] border border-white/[0.07] bg-plum-900/70 p-5">
+      <div className="flex items-center gap-3">
+        {ring}
+        <div>
+          <h2 className="font-bold text-cream-50">Finish setting up</h2>
+          <p className="text-xs text-cream-300">Verified profiles get more matches.</p>
+        </div>
+      </div>
+      <ol className="mt-4 space-y-1">
+        {steps.map((s) => (
+          <li key={s.label}>
+            <Link
+              href={s.href}
+              className={`flex items-center gap-2.5 rounded-xl px-2 py-2 text-sm transition-colors hover:bg-white/[0.04] ${s.done ? "text-cream-500 line-through decoration-cream-500/40" : s === next ? "font-semibold text-gold-200" : "text-cream-100"}`}
+            >
+              <s.icon size={16} className={s.done ? "text-emerald-300" : s === next ? "text-gold-300" : "text-cream-500"} />
+              {s.label}
+            </Link>
+          </li>
+        ))}
+      </ol>
+    </section>
   );
 }

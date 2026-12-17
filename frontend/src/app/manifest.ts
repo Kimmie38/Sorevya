@@ -17,8 +17,8 @@ export default function manifest(): MetadataRoute.Manifest {
     categories: ["social", "lifestyle"],
     prefer_related_applications: false,
     shortcuts: [
-      { name: "Discover", short_name: "Discover", url: "/app?tab=discover", icons: [{ src: "/icons/icon-192.png", sizes: "192x192" }] },
-      { name: "Messages", short_name: "Messages", url: "/app?tab=messages", icons: [{ src: "/icons/icon-192.png", sizes: "192x192" }] },
+      { name: "Find your match", short_name: "Match", url: "/app/match", icons: [{ src: "/icons/icon-192.png", sizes: "192x192" }] },
+      { name: "Messages", short_name: "Messages", url: "/app/messages", icons: [{ src: "/icons/icon-192.png", sizes: "192x192" }] },
       { name: "Safety Centre", short_name: "Safety", url: "/safety", icons: [{ src: "/icons/icon-192.png", sizes: "192x192" }] },
     ],
     icons: [

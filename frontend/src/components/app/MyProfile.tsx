@@ -10,12 +10,13 @@ import { allInterests, lookingForOptions, memberById, promptOptions } from "@/li
 import { AlertTriangle, BadgeCheck, Ban, Check, Download, Eye, EyeOff, ImageLock, Lock, MapPin, PlusSquare, ShieldCheck, Sparkles, X } from "../icons";
 import { Modal } from "../ui/Modal";
 import { useToast } from "../ui/Toast";
+import { Composer, PostCard } from "./Moments";
 import { useAppData, type MyProfile as Profile, type Photo, type Privacy } from "./AppData";
 import { Avatar } from "./AppShell";
 import { MemberArt } from "./MemberArt";
 import { MemberAvatar } from "./MemberUI";
 
-type Tab = "profile" | "photos" | "privacy";
+type Tab = "profile" | "moments" | "photos" | "privacy";
 const MAX_PUBLIC = 6;
 const MAX_PRIVATE = 6;
 const MAX_INTERESTS = 8;
@@ -27,7 +28,7 @@ export function MyProfile() {
 
   useEffect(() => {
     const t = new URLSearchParams(window.location.search).get("tab");
-    if (t === "photos" || t === "privacy") setTab(t);
+    if (t === "photos" || t === "privacy" || t === "moments") setTab(t);
   }, []);
 
   if (!session) return null;
@@ -88,20 +89,20 @@ export function MyProfile() {
       </section>
 
       {/* Tabs */}
-      <div role="tablist" aria-label="Profile sections" className="relative mt-6 grid grid-cols-3 rounded-full border border-white/10 bg-plum-900/70 p-1 sm:max-w-md">
+      <div role="tablist" aria-label="Profile sections" className="relative mt-6 grid grid-cols-4 rounded-full border border-white/10 bg-plum-900/70 p-1 sm:max-w-lg">
         <span
           aria-hidden="true"
-          className="bg-gradient-gold absolute inset-y-1 left-1 w-[calc((100%-0.5rem)/3)] rounded-full shadow-[0_0_16px_rgba(252,180,12,0.45)] transition-transform duration-500 ease-[cubic-bezier(0.3,1.4,0.5,1)]"
-          style={{ transform: `translateX(${["profile", "photos", "privacy"].indexOf(tab) * 100}%)` }}
+          className="bg-gradient-gold absolute inset-y-1 left-1 w-[calc((100%-0.5rem)/4)] rounded-full shadow-[0_0_16px_rgba(252,180,12,0.45)] transition-transform duration-500 ease-[cubic-bezier(0.3,1.4,0.5,1)]"
+          style={{ transform: `translateX(${["profile", "moments", "photos", "privacy"].indexOf(tab) * 100}%)` }}
         />
-        {(["profile", "photos", "privacy"] as const).map((t) => (
+        {(["profile", "moments", "photos", "privacy"] as const).map((t) => (
           <button
             key={t}
             role="tab"
             type="button"
             aria-selected={tab === t}
             onClick={() => setTab(t)}
-            className={`relative z-10 rounded-full py-2.5 text-sm font-semibold capitalize transition-colors ${tab === t ? "text-plum-950" : "text-cream-300 hover:text-cream-50"}`}
+            className={`relative z-10 min-w-0 rounded-full py-2.5 text-[13px] font-semibold capitalize transition-colors sm:text-sm ${tab === t ? "text-plum-950" : "text-cream-300 hover:text-cream-50"}`}
           >
             {t}
           </button>
@@ -110,6 +111,7 @@ export function MyProfile() {
 
       <div key={tab} className="mt-6 animate-step-in">
         {tab === "profile" && <EditProfile profile={profile} onSave={setProfile} />}
+        {tab === "moments" && <MyMoments />}
         {tab === "photos" && <Photos profile={profile} onChange={setProfile} />}
         {tab === "privacy" && <PrivacySettings />}
       </div>
@@ -431,6 +433,30 @@ function PrivacySettings() {
         </p>
       </Card>
 
+      <Card title="Who can see my moments">
+        <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Who can see my moments">
+          {(
+            [
+              ["everyone", "Anybody", "Any verified member"],
+              ["matches", "Matches only", "Only people you've matched with"],
+            ] as const
+          ).map(([id, title, body]) => (
+            <button
+              key={id}
+              type="button"
+              role="radio"
+              aria-checked={privacy.moments === id}
+              onClick={() => set("moments", id)}
+              className={`min-w-0 rounded-2xl border p-3.5 text-left transition-all ${privacy.moments === id ? "border-gold-300/60 bg-gold-300/10" : "border-white/10 hover:border-white/25"}`}
+            >
+              <span className="block text-sm font-semibold text-cream-50">{title}</span>
+              <span className="block text-xs text-cream-500">{body}</span>
+            </button>
+          ))}
+        </div>
+        <p className="mt-3 text-xs text-cream-500">This is the default for new moments. You can change any single moment in the Moments tab.</p>
+      </Card>
+
       <Card title="Visibility & messages">
         <div className="divide-y divide-white/[0.06]">
           <Toggle on={privacy.showOnline} onChange={(v) => set("showOnline", v)} label="Show when I'm online" />
@@ -523,6 +549,58 @@ function PrivacySettings() {
           </button>
         </div>
       </Modal>
+    </div>
+  );
+}
+
+function MyMoments() {
+  const { posts, setPostAudience, privacy } = useAppData();
+  const mine = posts.filter((p) => p.by === "me");
+  return (
+    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
+      <div className="min-w-0 space-y-5">
+        <Composer />
+        {mine.length === 0 ? (
+          <Card title="Your moments">
+            <p className="text-sm text-cream-300">
+              Share photos from your day: what you&apos;re eating, where you are, what you&apos;re up to. They show on your profile and in people&apos;s Home feed.
+            </p>
+          </Card>
+        ) : (
+          mine.map((p) => (
+            <div key={p.id} className="space-y-2">
+              <div className="flex items-center justify-end gap-1.5 text-xs">
+                <span className="text-cream-500">Visible to</span>
+                {(
+                  [
+                    ["everyone", "Anybody"],
+                    ["matches", "Matches only"],
+                  ] as const
+                ).map(([v, l]) => (
+                  <button
+                    key={v}
+                    type="button"
+                    aria-pressed={p.audience === v}
+                    onClick={() => setPostAudience(p.id, v)}
+                    className={`rounded-full border px-2.5 py-1 font-semibold transition-all ${p.audience === v ? "border-gold-300 bg-gold-300 text-plum-950" : "border-white/10 text-cream-300"}`}
+                  >
+                    {l}
+                  </button>
+                ))}
+              </div>
+              <PostCard post={p} />
+            </div>
+          ))
+        )}
+      </div>
+      <Card title="How moments work">
+        <ul className="space-y-2.5 text-sm text-cream-300">
+          <li>• New moments are visible to <b className="text-cream-50">{privacy.moments === "everyone" ? "anybody" : "your matches only"}</b> by default (change it in Privacy).</li>
+          <li>• Matches-only moments show as locked tiles on your profile to everyone else.</li>
+          <li>• Every photo gets a safety check. No nudity on moments.</li>
+          <li>• Delete a moment any time from its ··· menu.</li>
+        </ul>
+      </Card>
     </div>
   );
 }

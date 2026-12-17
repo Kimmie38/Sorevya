@@ -10,6 +10,8 @@ import {
   unreadSeed,
   type Message,
 } from "@/lib/mock/data";
+import type { Scene } from "./MomentArt";
+import { likesYou, postsSeed, type Audience, type Post } from "@/lib/mock/posts";
 
 /**
  * In-memory app state for the frontend demo (resets on reload).
@@ -33,6 +35,8 @@ export type Privacy = {
   readReceipts: boolean;
   whoCanMessage: "verified" | "connections";
   incognito: boolean;
+  /** Default audience for new Moments, and who may see them on your profile */
+  moments: Audience;
 };
 
 type Notification = { id: string; kind: string; memberId: string; text: string; at: string; read: boolean };
@@ -62,6 +66,20 @@ type Ctx = {
   setProfile: (p: MyProfile) => void;
   privacy: Privacy;
   setPrivacy: (p: Privacy) => void;
+  // Moments (photo posts)
+  posts: Post[];
+  addPost: (p: { url?: string; scene?: Scene; caption: string; audience: Audience }) => void;
+  deletePost: (id: string) => void;
+  setPostAudience: (id: string, a: Audience) => void;
+  likedPosts: Set<string>;
+  togglePostLike: (id: string) => void;
+  addComment: (postId: string, text: string) => void;
+  canSee: (post: Post) => boolean;
+  // Find your match
+  decisions: Record<string, "liked" | "passed">;
+  likeMember: (id: string) => boolean; // true = it's a match
+  passMember: (id: string) => void;
+  resetDecisions: () => void;
 };
 
 const AppDataCtx = createContext<Ctx | null>(null);
@@ -105,7 +123,11 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
     readReceipts: true,
     whoCanMessage: "verified",
     incognito: false,
+    moments: "everyone",
   });
+  const [posts, setPosts] = useState<Post[]>(postsSeed);
+  const [likedPosts, setLikedPosts] = useState<Set<string>>(new Set(["p4"]));
+  const [decisions, setDecisions] = useState<Record<string, "liked" | "passed">>({});
 
   // POST /api/likes/:id
   const toggleLike = useCallback((id: string) => {
@@ -182,6 +204,54 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
     return true;
   }, [aiCredits]);
 
+  // POST /api/moments (upload → private storage → safety scan → live)
+  const addPost = useCallback((p: { url?: string; scene?: Scene; caption: string; audience: Audience }) => {
+    const id = uid();
+    setPosts((all) => [{ id, by: "me", url: p.url, scene: p.scene, caption: p.caption, audience: p.audience, at: "Just now", likes: 0, comments: [], status: "scanning" }, ...all]);
+    setTimeout(() => setPosts((all) => all.map((x) => (x.id === id ? { ...x, status: "live" } : x))), 2200);
+  }, []);
+  const deletePost = useCallback((id: string) => setPosts((all) => all.filter((x) => x.id !== id)), []);
+  // PATCH /api/moments/:id { audience }
+  const setPostAudience = useCallback((id: string, a: Audience) => setPosts((all) => all.map((x) => (x.id === id ? { ...x, audience: a } : x))), []);
+  // POST /api/moments/:id/like
+  const togglePostLike = useCallback(
+    (id: string) => {
+      const on = likedPosts.has(id);
+      setLikedPosts((prev) => {
+        const n = new Set(prev);
+        if (on) n.delete(id);
+        else n.add(id);
+        return n;
+      });
+      setPosts((all) => all.map((x) => (x.id === id ? { ...x, likes: x.likes + (on ? -1 : 1) } : x)));
+    },
+    [likedPosts],
+  );
+  // POST /api/moments/:id/comments
+  const addComment = useCallback((postId: string, text: string) => {
+    setPosts((all) => all.map((x) => (x.id === postId ? { ...x, comments: [...x.comments, { id: uid(), by: "me", text, at: "Just now" }] } : x)));
+  }, []);
+  const canSee = useCallback((post: Post) => post.audience === "everyone" || post.by === "me" || conn[post.by] === "connected", [conn]);
+
+  // POST /api/match/:id/like → { matched }
+  const likeMember = useCallback(
+    (id: string) => {
+      setDecisions((d) => ({ ...d, [id]: "liked" }));
+      setLiked((s) => new Set(s).add(id));
+      const matched = likesYou.includes(id) || conn[id] === "incoming";
+      if (matched) {
+        setConn((c) => ({ ...c, [id]: "connected" }));
+        setThreads((t) => (t[id] ? t : { ...t, [id]: [{ id: uid(), from: "them", kind: "system", text: "It's a match! Say hello 👋", at: now() }] }));
+      } else if (!conn[id]) {
+        setConn((c) => ({ ...c, [id]: "sent" }));
+      }
+      return matched;
+    },
+    [conn],
+  );
+  const passMember = useCallback((id: string) => setDecisions((d) => ({ ...d, [id]: "passed" })), []);
+  const resetDecisions = useCallback(() => setDecisions({}), []);
+
   const value = useMemo<Ctx>(
     () => ({
       liked,
@@ -210,8 +280,20 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       setProfile,
       privacy,
       setPrivacy,
+      posts,
+      addPost,
+      deletePost,
+      setPostAudience,
+      likedPosts,
+      togglePostLike,
+      addComment,
+      canSee,
+      decisions,
+      likeMember,
+      passMember,
+      resetDecisions,
     }),
-    [liked, toggleLike, conn, connect, acceptRequest, declineRequest, blocked, block, unblock, threads, unread, markRead, send, updateMessage, typing, notifications, markAllNotificationsRead, aiCredits, spendAiCredit, profile, privacy],
+    [liked, toggleLike, conn, connect, acceptRequest, declineRequest, blocked, block, unblock, threads, unread, markRead, send, updateMessage, typing, notifications, markAllNotificationsRead, aiCredits, spendAiCredit, profile, privacy, posts, addPost, deletePost, setPostAudience, likedPosts, togglePostLike, addComment, canSee, decisions, likeMember, passMember, resetDecisions],
   );
 
   return <AppDataCtx.Provider value={value}>{children}</AppDataCtx.Provider>;

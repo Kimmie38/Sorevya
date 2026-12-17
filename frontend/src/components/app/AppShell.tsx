@@ -7,7 +7,7 @@ import { useEffect, useRef, useState, type ComponentType, type ReactNode, type S
 import { logout } from "@/lib/auth/api";
 import { useSession } from "@/lib/auth/useSession";
 import { memberById } from "@/lib/mock/data";
-import { BadgeCheck, Bell, Compass, Home, ImageLock, Lock, LogOut, MessageCircle, ShieldCheck, Sparkles, User, Users } from "../icons";
+import { BadgeCheck, Bell, Flame, Home, ImageLock, Lock, LogOut, MessageCircle, ShieldCheck, Sparkles, User, Users } from "../icons";
 import { Logo } from "../Logo";
 import { InstallButton } from "../pwa/InstallButton";
 import { useToast } from "../ui/Toast";
@@ -18,7 +18,7 @@ type Item = { label: string; short?: string; href: string; icon: ComponentType<S
 
 export const appNav: Item[] = [
   { label: "Home", href: "/app", icon: Home },
-  { label: "Discover", href: "/app/discover", icon: Compass },
+  { label: "Match", href: "/app/match", icon: Flame },
   { label: "Messages", href: "/app/messages", icon: MessageCircle },
   { label: "Sorevya AI", short: "AI", href: "/app/ai", icon: Sparkles },
   { label: "Profile", href: "/app/profile", icon: User },
@@ -53,7 +53,8 @@ function Frame({ children }: { children: ReactNode }) {
   const pathname = usePathname() ?? "/app";
   const { unread, incoming } = useAppData();
   const unreadTotal = Object.values(unread).reduce((a, b) => a + b, 0) + incoming.length;
-  const isActive = (href: string) => (href === "/app" ? pathname === "/app" : pathname.startsWith(href));
+  const isActive = (href: string) =>
+    href === "/app" ? pathname === "/app" : href === "/app/match" ? pathname.startsWith("/app/match") || pathname.startsWith("/app/discover") : pathname.startsWith(href);
   const inThread = pathname.startsWith("/app/messages");
 
   return (
@@ -115,7 +116,7 @@ function Frame({ children }: { children: ReactNode }) {
         </div>
       </header>
 
-      <main id="main" className={`mx-auto max-w-7xl overflow-x-hidden px-4 pt-6 sm:px-6 lg:pb-16 lg:pt-8 ${inThread ? "pb-24" : "pb-32"}`}>
+      <main id="main" className={`mx-auto max-w-7xl overflow-x-clip px-4 pt-6 sm:px-6 lg:pb-16 lg:pt-8 ${inThread ? "pb-24" : "pb-32"}`}>
         {children}
       </main>
 

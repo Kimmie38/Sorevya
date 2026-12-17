@@ -310,3 +310,41 @@ export const Plus = (p: IconProps) => (
     <path d="M12 5v14M5 12h14" />
   </Base>
 );
+
+export const Globe = (p: IconProps) => (
+  <Base {...p}>
+    <circle cx="12" cy="12" r="8.5" />
+    <path d="M3.5 12h17M12 3.5c2.5 2.6 3.6 5.4 3.6 8.5s-1.1 5.9-3.6 8.5c-2.5-2.6-3.6-5.4-3.6-8.5s1.1-5.9 3.6-8.5Z" />
+  </Base>
+);
+
+export const Trash = (p: IconProps) => (
+  <Base {...p}>
+    <path d="M4.5 7h15M9.5 7V5a1.5 1.5 0 0 1 1.5-1.5h2A1.5 1.5 0 0 1 14.5 5v2M6.5 7l.8 11.6A2 2 0 0 0 9.3 20.5h5.4a2 2 0 0 0 2-1.9L17.5 7" />
+  </Base>
+);
+
+export const Flame = (p: IconProps) => (
+  <Base {...p}>
+    <path d="M12 21c-4 0-6.5-2.7-6.5-6.2 0-3.4 2.6-5.6 3.8-8.3.4 1.7 1.4 2.8 2.4 3.3.3-2.6 1.5-4.7 3.3-6.3-.2 3 2.5 5.1 2.5 9.4 0 4.3-2.6 8.1-5.5 8.1Z" />
+    <path d="M12 21c-1.7 0-2.8-1.2-2.8-2.8 0-1.8 1.6-2.6 2.2-4.2.9 1 2.6 2 2.6 4.1 0 1.6-.9 2.9-2 2.9Z" />
+  </Base>
+);
+
+export const ChevronLeft = (p: IconProps) => (
+  <Base {...p}>
+    <path d="m15 6-6 6 6 6" />
+  </Base>
+);
+
+export const ChevronRight = (p: IconProps) => (
+  <Base {...p}>
+    <path d="m9 6 6 6-6 6" />
+  </Base>
+);
+
+export const ChevronUp = (p: IconProps) => (
+  <Base {...p}>
+    <path d="m6 15 6-6 6 6" />
+  </Base>
+);
