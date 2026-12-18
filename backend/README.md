@@ -1,59 +1,151 @@
-# Sorevya — Backend
+# Sorevya API
 
-This folder is the home for the Sorevya API and services. It is intentionally
-empty for now: the frontend in `../frontend` still runs on mocks, and each mock
-call is annotated with the endpoint it expects.
+Node.js 22 + TypeScript (Fastify), PostgreSQL 16, Docker. It serves the Next.js app in `../frontend`.
 
-## Planned API surface
+## Run it locally
 
-The frontend currently simulates these calls. Suggested contract:
+```bash
+cd backend
+cp .env.example .env                              # defaults work for local dev
+docker compose -f docker-compose.dev.yml up -d    # Postgres on localhost:5432
+npm install
+npm run migrate                                   # creates the tables
+npm run seed -- --demo                            # optional: admin (from .env) + 12 fictional members
+npm run dev                                       # http://localhost:4000/api/health
+```
 
-### Auth (`frontend/src/lib/auth/api.ts`)
+- **Email codes** are printed in this terminal while `MAIL_DRIVER=console`.
+- **Age checks** pass straight away while `AGE_PROVIDER=dev` (the server refuses to start like that in production).
+- **Demo members** all use the password `DemoPass123!`.
+- `npm test` runs the unit tests (passwords, age, country rules, AI fallback, photo processing). `npm run typecheck` checks types.
+- Commit the `package-lock.json` that `npm install` creates. The Docker build uses it.
 
-| Method | Endpoint | Purpose |
-|---|---|---|
-| POST | `/api/auth/register` | Create account, send verification email |
-| POST | `/api/auth/login` | Email + password, returns session (httpOnly cookie) |
-| POST | `/api/auth/magic-link` | Email a one-time sign-in link |
-| POST | `/api/auth/verify-email` | Submit the 6-digit email code |
-| POST | `/api/auth/resend-code` | Resend the email code |
-| POST | `/api/auth/forgot-password` | Always succeeds (no account probing) |
-| POST | `/api/auth/reset-password` | Consume reset token, set new password |
-| POST | `/api/auth/logout` | Clear the session cookie |
+## Deploy (UK VPS)
 
-### Age assurance
+1. **Server.** Get a VPS in a UK region (e.g. Hetzner/DigitalOcean London). Install Docker, then clone the repo.
+2. **Settings.** In `backend/`, run `cp .env.example .env` and set at least:
+   - `POSTGRES_PASSWORD`
+   - `API_DOMAIN=api.sorevya.co.uk`
+   - `APP_URL=https://sorevya.co.uk`
+   - `COOKIE_DOMAIN=.sorevya.co.uk`
+   - `MAIL_DRIVER=resend` and `RESEND_API_KEY`
+   - `AGE_PROVIDER` and `AGE_WEBHOOK_SECRET`
+   - `ADMIN_EMAIL` and `ADMIN_PASSWORD`
+3. **Start it.** Run `docker compose up -d --build`. Migrations run automatically when the API container starts.
+4. **First admin.** Run `docker compose exec api node dist/seed.js`. It uses `ADMIN_EMAIL` + `ADMIN_PASSWORD` from `.env`. Remove the password from `.env` afterwards.
+5. **Cloudflare.** Add an `api` DNS record pointing at the VPS, with the orange cloud (proxied) on. Set SSL mode to **Full (strict)**.
+6. **Firewall.** Lock ports 80/443 to [Cloudflare's IP ranges](https://www.cloudflare.com/ips/) only. Country blocking trusts Cloudflare's `CF-IPCountry` header, so nobody may reach the server directly.
+7. **Frontend.** Put the frontend on `sorevya.co.uk` (Netlify custom domain) and the API on `api.sorevya.co.uk`. Being on the same site lets the login cookie work. `*.netlify.app` preview URLs can't share it.
+8. **Backups.** Back up the `pgdata` and `uploads` volumes every night. For example, run `pg_dump` and rsync it to storage in another UK location.
 
-| Method | Endpoint | Purpose |
-|---|---|---|
-| POST | `/api/age-assurance/session` | Start a provider session, return SDK token |
-| POST | `/api/age-assurance/webhook` | Provider callback; store only the result |
+## How it works
 
-### Members & discovery
+| Area | What it does |
+|---|---|
+| Sessions | Random token in an httpOnly, `Secure`, `SameSite=Lax` cookie. Only a SHA-256 hash is stored. 30 days, or 1 day without "remember me". |
+| Passwords | scrypt. Login locks for 1 minute after 5 misses, doubling up to 15 minutes. Same response for unknown emails. |
+| CSRF | Every POST/PATCH/PUT/DELETE must come from an allowed `Origin` (`APP_URL` + `EXTRA_ORIGINS`). |
+| Age | 18+ is checked at sign-up (UK date) and enforced by a database constraint. The provider result arrives by signed webhook. No ID images are stored. |
+| Photos | Re-encoded to WebP, max 2048px, with **all metadata stripped (including GPS)**. Stored privately on the server and served only through `GET /media/:id` after a permission check. Private photos are sent with `no-store`. |
+| Consent | Private photos need a match and the owner's yes. The owner can revoke at any time. Unmatching or blocking revokes it both ways. |
+| Location | Rounded to about 1 km when saved. Other people see miles rounded to 1 (area), to 5 (approximate) or nothing (hidden). |
+| Safety | Blocks hide both people from each other everywhere. Reports for image abuse and under-18 go to the top of the queue. |
+| Country access | Admin sets **allow list** (default: GB only), **block list** (e.g. NG) or **off**. Blocked regions get `451 region_blocked`. Admin and sign-in routes stay reachable. |
+| Realtime | WebSocket at `/api/ws` with the same cookie: new messages, read receipts, typing, matches, notifications. |
+| Sorevya AI | `AI_PROVIDER=templates` works offline. `anthropic` calls Claude with emails, numbers, links and postcodes stripped. It never sends photos. 3 free uses a day (UK midnight reset); Premium is unlimited. |
 
-| Method | Endpoint | Purpose |
-|---|---|---|
-| GET | `/api/discover` | Member grid with distance/age/verified filters |
-| GET | `/api/me` | Current profile + setup progress |
-| PATCH | `/api/me/profile` | Bio, prompts, interests, looking-for |
-| PATCH | `/api/me/privacy` | Location precision, online status, read receipts, incognito |
-| DELETE | `/api/me` | Delete account and private media |
-| POST | `/api/me/photos` | Upload to private bucket → safety scan → live |
-| POST | `/api/likes/:id` | Like a member |
-| POST | `/api/connections/:id` | Send a connection request |
-| POST | `/api/blocks/:id` | Block; revoke shared media everywhere |
-| POST | `/api/reports` | Report a member/message |
+## API
 
-### Messaging & AI
+All responses are JSON. Errors look like `{ "error": "code", "message": "Human message" }`.
 
-| Method | Endpoint | Purpose |
-|---|---|---|
-| GET | `/api/threads` | Inbox + requests |
-| POST | `/api/threads/:id/messages` | Send a message (realtime via WebSocket) |
-| POST | `/api/ai/*` | Openers, reply help, bio writer, coach; returns remaining credits |
+**Auth**
 
-## Notes
+| | |
+|---|---|
+| `POST /api/auth/register` | `{displayName, email, password, dob: "YYYY-MM-DD", interests[], lookingFor[], marketing, consent: true}` → `{session}` + email code |
+| `POST /api/auth/login` | `{email, password, remember}` → `{session}` · 401 `invalid_credentials` · 429 `rate_limited` + `retryAfter` |
+| `GET /api/auth/session` | `{session}` or `{session: null}` |
+| `POST /api/auth/logout` · `/logout-all` | |
+| `POST /api/auth/verify-email` | `{code}` · `POST /api/auth/resend-code` |
+| `POST /api/auth/magic-link` | `{email}` → email with `APP_URL/login?magic=TOKEN` · `POST /api/auth/magic-link/consume` `{token}` |
+| `POST /api/auth/forgot-password` | `{email}` → email with `APP_URL/reset-password?token=TOKEN` · `POST /api/auth/reset-password` `{token, password}` |
+| `POST /api/auth/change-password` | `{current, password}` |
+| `POST /api/age-assurance/session` | `{method: "selfie" \| "id"}` · `GET /api/age-assurance/status` · `POST /api/age-assurance/webhook` (provider, HMAC `X-Signature`) |
 
-- Sessions must be httpOnly, `Secure`, `SameSite=Lax` cookies in production.
-- Private photos live in a private bucket behind signed, short-lived URLs; the
-  service worker must never cache them.
-- CORS: allow the frontend origin(s) only, with credentials.
+**Me**
+
+| | |
+|---|---|
+| `GET /api/me` | session, profile, photos, privacy |
+| `PATCH /api/me/profile` | `{displayName?, bio?, interests?, lookingFor?, prompts?, area?, city?, location?: {lat, lng}}` |
+| `PATCH /api/me/privacy` | `{location?, showOnline?, readReceipts?, whoCanMessage?, incognito?, moments?: "everyone" \| "matches"}` |
+| `POST /api/me/photos` | multipart `file` (+ `private=true`) · `DELETE /api/me/photos/:id` · `PATCH /api/me/photos/order` `{ids}` |
+| `GET /api/me/export` | download my data |
+| `DELETE /api/me` | `{password, confirm: "DELETE"}` deletes everything, photos included |
+
+**People**
+
+| | |
+|---|---|
+| `GET /api/discover` | `?minAge&maxAge&maxMiles&online&interest&lookingFor&q&offset` |
+| `GET /api/members/:id` | profile, photo ids, private-photo access state |
+| `GET /api/members/:id/moments` | their moments. Matches-only ones come back `locked` with no photo. |
+| `GET /api/match/deck` | Find your match deck, best match first, with `score` + `sharedInterests` |
+| `POST /api/match/:id` | `{decision: "like" \| "pass"}` → `{matched, matchId, member}` |
+| `GET /api/likes/incoming` | who liked you (count on Free, people on Premium) |
+| `DELETE /api/matches/:id` | unmatch · `DELETE /api/match/passes` to start over |
+
+**Moments**
+
+| | |
+|---|---|
+| `GET /api/feed` | `?tab=all\|matches&before=ISO` |
+| `POST /api/moments` | multipart `file`, `caption`, `audience` |
+| `GET /api/moments/:id` · `PATCH` `{audience?, caption?}` · `DELETE` | |
+| `POST` / `DELETE /api/moments/:id/like` | |
+| `GET` / `POST /api/moments/:id/comments` `{body}` · `DELETE /api/comments/:id` | |
+| `GET /media/:id` | the image, if you're allowed to see it |
+
+**Messages**
+
+| | |
+|---|---|
+| `GET /api/conversations` | inbox |
+| `GET /api/conversations/:id/messages` | `?before=ISO` |
+| `POST /api/conversations/:id/messages` | `{body}` |
+| `POST /api/conversations/:id/read` · `DELETE /api/messages/:id` | |
+| `POST /api/photo-requests/:ownerId` | ask to see private photos |
+| `POST /api/photo-requests/:viewerId/respond` | `{grant}` |
+| `DELETE /api/photo-grants/:viewerId` · `GET /api/photo-grants` | |
+| `GET /api/ws` | WebSocket |
+
+**Safety & other**
+
+| | |
+|---|---|
+| `POST /api/blocks/:id` · `DELETE` · `GET /api/blocks` | |
+| `POST /api/reports` | `{userId, kind, targetId?, reason: fake\|under_18\|harassment\|explicit_public\|image_abuse\|spam\|other, details, alsoBlock}` |
+| `GET /api/notifications` · `POST /api/notifications/read-all` | |
+| `GET /api/ai/credits` · `POST /api/ai/openers` `{memberId, tone}` · `/reply` `{conversationId \| text, tone}` · `/bio` `{keywords, tone}` · `/coach` `{text}` | |
+| `GET /api/geo/status` | `{country, allowed}`, for a "not available in your region" page |
+
+**Admin** (moderator = reports & review, admin = everything)
+
+| | |
+|---|---|
+| `GET /api/admin/stats` | |
+| `GET` / `PUT /api/admin/geo` | `{mode: "off" \| "allowlist" \| "blocklist", countries: ["GB"], blockUnknown}` |
+| `GET /api/admin/reports?status=open` | |
+| `POST /api/admin/reports/:id/resolve` | `{action: dismiss\|warn\|remove_content\|suspend\|ban, note}` |
+| `GET /api/admin/users?q&status` · `POST /api/admin/users/:id/status` · `/role` | |
+| `GET /api/admin/media/review` · `POST /api/admin/media/:id` `{decision}` | |
+| `GET /api/admin/audit` | |
+
+## Not wired yet (next steps)
+
+- **Payments** (Stripe subscriptions → `users.plan`).
+- **A real age-assurance provider.** The webhook and checks table are ready. Add the provider SDK in the frontend and map its webhook to `{reference, status, method}`.
+- **An image-safety provider** in `src/lib/media.ts → scanImage`. Without one, photos go live and rely on reports.
+- **Push notifications.** Notifications are stored and sent live; web push is next.
+- **Admin screens in the frontend.** The admin API is ready.
+- **Switching the frontend from mocks to this API.** Each mock function in `frontend/src/lib` maps to an endpoint above.
