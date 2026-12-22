@@ -5,7 +5,7 @@
  * that fails to load, draw an abstract portrait in brand colours.
  */
 import { useId, useState } from "react";
-import { memberPhotos } from "@/lib/photos";
+import { photoForSeed } from "@/lib/photos";
 
 const palettes = [
   ["#c026d3", "#4e0a62"],
@@ -24,7 +24,7 @@ const gold = [
 
 export function MemberArt({ seed, className = "", blur = false }: { seed: number; className?: string; blur?: boolean }) {
   const [failed, setFailed] = useState(false);
-  const photo = memberPhotos[seed];
+  const photo = photoForSeed(seed);
   if (photo && !failed) {
     return (
       // eslint-disable-next-line @next/next/no-img-element
@@ -41,7 +41,7 @@ export function MemberArt({ seed, className = "", blur = false }: { seed: number
       />
     );
   }
-  return <ArtSvg seed={seed % 100} className={className} blur={blur} />;
+  return <ArtSvg seed={seed % 24} className={className} blur={blur} />;
 }
 
 function ArtSvg({ seed, className = "", blur = false }: { seed: number; className?: string; blur?: boolean }) {

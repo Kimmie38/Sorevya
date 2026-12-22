@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { useEffect, useState, type ComponentType, type ReactNode, type SVGProps } from "react";
-import { bio as writeBio, coach, openers, replies, tones, type CoachResult, type Tone } from "@/lib/ai/mock";
-import { members, type Member } from "@/lib/mock/data";
+import { bio as writeBio, coach, openers, replies, tones, type CoachResult, type Tone } from "@/lib/ai";
+import { HttpError } from "@/lib/api/client";
+import type { Member } from "@/lib/mock/data";
 import { AlertTriangle, BadgeCheck, Check, Copy, Lock, MessageCircle, Sparkles, User, X } from "../icons";
 import { useToast } from "../ui/Toast";
 import { AI_DAILY_FREE, useAppData } from "./AppData";
@@ -214,6 +215,7 @@ function OutOfCredits() {
 
 function useGenerate<T>() {
   const { spendAiCredit } = useAppData();
+  const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [out, setOut] = useState<T | null>(null);
   const [empty, setEmpty] = useState(false);
@@ -222,16 +224,24 @@ function useGenerate<T>() {
     setEmpty(false);
     setBusy(true);
     setOut(null);
-    setOut(await fn());
-    setBusy(false);
+    try {
+      setOut(await fn());
+    } catch (e) {
+      // 402 = today's free uses are gone (the server keeps count)
+      if (e instanceof HttpError && e.status === 402) setEmpty(true);
+      else toast({ tone: "error", title: e instanceof Error ? e.message : "Sorevya AI is busy. Try again in a moment." });
+    } finally {
+      setBusy(false);
+    }
   };
   return { busy, out, empty, run };
 }
 
 function Openers({ preset }: { preset: string | null }) {
-  const { blocked, connection } = useAppData();
+  const { blocked, connection, members } = useAppData();
   const pool = members.filter((m) => !blocked.has(m.id));
-  const [who, setWho] = useState<Member>(pool.find((m) => m.id === preset) ?? pool[2]);
+  const [whoId, setWho] = useState<Member | undefined>(pool.find((m) => m.id === preset) ?? pool[2] ?? pool[0]);
+  const who = whoId ?? pool[0];
   const [tone, setTone] = useState<Tone>("Playful");
   const g = useGenerate<string[]>();
 
@@ -239,6 +249,9 @@ function Openers({ preset }: { preset: string | null }) {
     const m = pool.find((x) => x.id === preset);
     if (m) setWho(m);
   }, [preset]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (!who)
+    return <p className="rounded-2xl border border-white/[0.07] p-5 text-sm text-cream-300">Match with someone first, then Sorevya AI can suggest an opener from their profile.</p>;
 
   return (
     <div>

@@ -1,17 +1,14 @@
 /**
  * Auth API client.
  *
- * ⚠️ FRONTEND MOCK. Every function here simulates the backend so the UI
- * can be built and demoed now. When the API exists, replace each body
- * with a `fetch` to the matching endpoint (suggested paths in comments);
- * the components only depend on these signatures.
- *
- * Demo behaviour:
- *  - Any email + a valid password logs in, except the password "wrong".
- *  - Email codes: any 6 digits work except 000000. (Demo code: 246810)
- *  - Age check always passes after a short delay.
+ * Two modes (see lib/api/client.ts):
+ *  - Demo (default): simulated backend so the site can be shown without a server.
+ *      Any email + password logs in, except the password "wrong". Email code: any 6 digits except 000000 (e.g. 246810).
+ *  - Live (NEXT_PUBLIC_DEMO_MODE=false): calls the Sorevya API. The login itself is an httpOnly cookie set by the API;
+ *      the copy kept in storage below is only the non-secret profile summary the UI shows.
  */
 
+import { api, DEMO, HttpError } from "../api/client";
 import { clearSession, readSession, writeSession, type Session, type ProfileType } from "./session";
 
 export class ApiError extends Error {
@@ -24,14 +21,56 @@ export class ApiError extends Error {
   }
 }
 
+/** Turn an API error into the ApiError the auth screens understand. */
+function toApiError(e: unknown): ApiError {
+  if (!(e instanceof HttpError)) return new ApiError("Something went wrong. Please try again.");
+  const map: Record<string, ApiError["code"]> = {
+    invalid_credentials: "invalid_credentials",
+    rate_limited: "rate_limited",
+    invalid_code: "invalid_code",
+    code_expired: "invalid_code",
+    email_taken: "email_taken",
+    network: "network",
+  };
+  return new ApiError(e.message, map[e.code] ?? "unknown", typeof e.data.retryAfter === "number" ? e.data.retryAfter : undefined);
+}
+
+async function live<T>(fn: () => Promise<T>): Promise<T> {
+  try {
+    return await fn();
+  } catch (e) {
+    throw toApiError(e);
+  }
+}
+
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const jitter = (base: number) => base + Math.round(Math.random() * 400);
 
 let failedLogins = 0;
 let lockedUntil = 0;
 
+/** GET /api/auth/session: refresh the cached session from the server (live mode). */
+export async function refreshSession(): Promise<Session | null> {
+  if (DEMO) return readSession();
+  try {
+    const { session } = await api<{ session: Session | null }>("/api/auth/session");
+    if (session) writeSession(session);
+    else clearSession();
+    return session;
+  } catch {
+    return readSession(); // offline: keep what we have
+  }
+}
+
 /** POST /api/auth/login */
 export async function login(input: { email: string; password: string; remember: boolean }): Promise<Session> {
+  if (!DEMO) {
+    return live(async () => {
+      const { session } = await api<{ session: Session }>("/api/auth/login", { body: input });
+      writeSession(session, input.remember);
+      return session;
+    });
+  }
   await wait(jitter(900));
   const now = Date.now();
   if (lockedUntil > now) {
@@ -64,8 +103,18 @@ export async function login(input: { email: string; password: string; remember: 
 }
 
 /** POST /api/auth/magic-link */
-export async function sendMagicLink(_email: string) {
+export async function sendMagicLink(email: string) {
+  if (!DEMO) return live(() => api("/api/auth/magic-link", { body: { email } }).then(() => undefined));
   await wait(jitter(800));
+}
+
+/** POST /api/auth/magic-link/consume (the link in the email opens /login?magic=TOKEN) */
+export async function consumeMagicLink(token: string): Promise<Session> {
+  return live(async () => {
+    const { session } = await api<{ session: Session }>("/api/auth/magic-link/consume", { body: { token } });
+    writeSession(session, true);
+    return session;
+  });
 }
 
 export type RegisterInput = {
@@ -81,7 +130,20 @@ export type RegisterInput = {
 
 /** POST /api/auth/register */
 export async function register(input: RegisterInput): Promise<Session> {
+  if (!DEMO) {
+    return live(async () => {
+      const { profileType: _p, ...rest } = input;
+      const { session } = await api<{ session: Session }>("/api/auth/register", { body: { ...rest, consent: true } });
+      writeSession(session, true);
+      return session;
+    });
+  }
   await wait(jitter(1200));
+  try {
+    localStorage.removeItem("sorevya_demo_onboarding"); // fresh demo account, fresh profile
+  } catch {
+    /* ignore */
+  }
   if (input.email.toLowerCase().startsWith("taken@")) {
     throw new ApiError("An account already exists for that email. Try logging in instead.", "email_taken");
   }
@@ -100,6 +162,12 @@ export async function register(input: RegisterInput): Promise<Session> {
 
 /** POST /api/auth/verify-email */
 export async function verifyEmailCode(code: string) {
+  if (!DEMO) {
+    return live(async () => {
+      const { session } = await api<{ session: Session }>("/api/auth/verify-email", { body: { code } });
+      writeSession(session);
+    });
+  }
   await wait(jitter(900));
   if (!/^\d{6}$/.test(code) || code === "000000") throw new ApiError("That code isn't right. Check your email and try again.", "invalid_code");
   const s = readSession();
@@ -108,34 +176,33 @@ export async function verifyEmailCode(code: string) {
 
 /** POST /api/auth/resend-code */
 export async function resendEmailCode() {
+  if (!DEMO) return live(() => api("/api/auth/resend-code", { method: "POST" }).then(() => undefined));
   await wait(jitter(600));
 }
 
 /** POST /api/auth/forgot-password (always succeeds, so emails can't be probed) */
-export async function requestPasswordReset(_email: string) {
+export async function requestPasswordReset(email: string) {
+  if (!DEMO) return live(() => api("/api/auth/forgot-password", { body: { email } }).then(() => undefined));
   await wait(jitter(900));
 }
 
 /** POST /api/auth/reset-password */
-export async function resetPassword(_token: string, _password: string) {
+export async function resetPassword(token: string, password: string) {
+  if (!DEMO) return live(() => api("/api/auth/reset-password", { body: { token, password } }).then(() => undefined));
   await wait(jitter(1000));
 }
 
-/** POST /api/age-assurance/session → provider SDK → webhook. Only the result is stored. */
 export type Pose = "left" | "right" | "center";
 export type AgeCheckResult = { status: "passed" | "review" | "failed"; message: string; retry: boolean };
 
 /** POST /api/age-check/challenge: a random order of head poses for the live check. */
 export async function startAgeCheck(): Promise<{ challengeId: string; poses: Pose[] }> {
-  if (DEMO_MODE) {
+  if (DEMO) {
     await wait(jitter(400));
     const turns: Pose[] = Math.random() < 0.5 ? ["left", "right"] : ["right", "left"];
     return { challengeId: "demo", poses: Math.random() < 0.5 ? ["center", ...turns] : [turns[0], "center", turns[1]] };
   }
-  const res = await fetch("/api/age-check/challenge", { method: "POST", credentials: "include" });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new ApiError(data.message ?? "Couldn't start the check", res.status === 429 ? "rate_limited" : "unknown");
-  return data;
+  return live(() => api<{ challengeId: string; poses: Pose[] }>("/api/age-check/challenge", { method: "POST" }));
 }
 
 /**
@@ -143,7 +210,7 @@ export async function startAgeCheck(): Promise<{ challengeId: string; poses: Pos
  * Our own verifier reads the ID, checks the live frames and matches the faces; images are deleted after.
  */
 export async function submitAgeCheck(challengeId: string, document: Blob, frames: Blob[]): Promise<AgeCheckResult> {
-  if (DEMO_MODE) {
+  if (DEMO) {
     await wait(jitter(3200));
     const s = readSession();
     if (s) writeSession({ ...s, ageVerified: true });
@@ -153,21 +220,22 @@ export async function submitAgeCheck(challengeId: string, document: Blob, frames
   form.append("challengeId", challengeId);
   form.append("document", document, "document.jpg");
   frames.forEach((f, i) => form.append("frame", f, `frame${i}.jpg`));
-  const res = await fetch("/api/age-check/submit", { method: "POST", body: form, credentials: "include" });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new ApiError(data.message ?? "Something went wrong. Please try again.", res.status === 429 ? "rate_limited" : "unknown");
-  if (data.session) writeSession(data.session);
-  return { status: data.status, message: data.message, retry: data.retry };
+  return live(async () => {
+    const data = await api<AgeCheckResult & { session: Session | null }>("/api/age-check/submit", { form });
+    if (data.session) writeSession(data.session);
+    return { status: data.status, message: data.message, retry: data.retry };
+  });
 }
 
 /** POST /api/auth/logout */
 export async function logout() {
-  await wait(300);
+  if (!DEMO) await api("/api/auth/logout", { method: "POST" }).catch(() => {});
+  else await wait(300);
   clearSession();
 }
 
 export { readSession };
 export const DEMO_EMAIL_CODE = "246810";
 
-/** Shows demo hints on the auth pages. Set to false once the real API is wired up. */
-export const DEMO_MODE = true;
+/** Shows demo hints on the auth pages. Follows NEXT_PUBLIC_DEMO_MODE. */
+export const DEMO_MODE = DEMO;

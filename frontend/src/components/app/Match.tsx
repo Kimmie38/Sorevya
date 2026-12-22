@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from "react";
 import { matchScore, sharedInterests } from "@/lib/match";
-import { memberById, members, type Member } from "@/lib/mock/data";
+import type { Member } from "@/lib/mock/data";
 import { BadgeCheck, ChevronLeft, ChevronRight, Compass, Flame, Heart, MapPin, MessageCircle, RefreshCw, X } from "../icons";
 import { Confetti } from "../ui/Confetti";
 import { Modal } from "../ui/Modal";
@@ -32,7 +32,7 @@ const BROWSE_AT = 80; // px sideways to browse
 export function Match() {
   const toast = useToast();
   const session = useSession();
-  const { decisions, likeMember, passMember, resetDecisions, blocked, profile, posts, canSee } = useAppData();
+  const { decisions, likeMember, passMember, resetDecisions, blocked, profile, posts, canSee, members, memberById, connection, live } = useAppData();
   const [i, setI] = useState(0);
   const [drag, setDrag] = useState<Drag>({ x: 0, y: 0, axis: null });
   const [fly, setFly] = useState<Fly>(null);
@@ -49,10 +49,12 @@ export function Match() {
     () =>
       members
         .filter((m) => !blocked.has(m.id))
+        // Already matched (or already liked, when live) → not in the deck
+        .filter((m) => connection(m.id) !== "connected" && !(live && connection(m.id) === "sent"))
         .map((m) => ({ m, score: matchScore(m, me) }))
         .sort((a, b) => b.score - a.score),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [blocked, profile.interests, profile.lookingFor],
+    [members, blocked, profile.interests, profile.lookingFor],
   );
   const goals = ["All", "Dating", "Friendship", "Casual connections", "Socials & events"];
   const deck = ranked.filter(({ m }) => !decisions[m.id] && (filter === "All" || m.lookingFor.includes(filter)));
@@ -86,9 +88,9 @@ export function Match() {
       busy.current = true;
       setFly(dir);
       const m = card.m;
-      setTimeout(() => {
+      setTimeout(async () => {
         if (dir === "up") {
-          const isMatch = likeMember(m.id);
+          const isMatch = await likeMember(m.id);
           if (isMatch) setMatched(m);
           else toast({ tone: "success", title: `You liked ${m.name}`, body: "If they like you back, it's a match." });
         } else {

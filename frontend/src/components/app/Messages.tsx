@@ -2,9 +2,9 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { replies, tones, type Tone } from "@/lib/ai/mock";
+import { replies, tones, type Tone } from "@/lib/ai";
 import { useSession } from "@/lib/auth/useSession";
-import { memberById, type Member, type Message } from "@/lib/mock/data";
+import type { Member, Message } from "@/lib/mock/data";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -35,7 +35,7 @@ const setQuery = (params: Record<string, string | null>) => {
 };
 
 export function Messages() {
-  const { threads, unread, incoming, blocked } = useAppData();
+  const { threads, unread, incoming, blocked, memberById } = useAppData();
   const [selected, setSelected] = useState<string | null>(null);
   const [tab, setTab] = useState<"chats" | "requests">("chats");
   const [draft, setDraft] = useState("");
@@ -145,7 +145,7 @@ function lastPreview(msgs: Message[]) {
 }
 
 function ThreadList({ ids, selected, onOpen }: { ids: string[]; selected: string | null; onOpen: (id: string) => void }) {
-  const { threads, unread, typing } = useAppData();
+  const { threads, unread, typing, memberById } = useAppData();
   if (!ids.length) return <p className="p-6 text-center text-sm text-cream-500">No chats yet. Connect with someone in Discover to start talking.</p>;
   return (
     <ul className="space-y-1">
@@ -185,7 +185,7 @@ function ThreadList({ ids, selected, onOpen }: { ids: string[]; selected: string
 }
 
 function Requests({ onOpenChat }: { onOpenChat: (id: string) => void }) {
-  const { incoming, acceptRequest, declineRequest } = useAppData();
+  const { incoming, acceptRequest, declineRequest, memberById } = useAppData();
   const toast = useToast();
   const [viewing, setViewing] = useState<Member | null>(null);
   if (!incoming.length)
@@ -243,7 +243,7 @@ const PUSHY = /(send (me )?(pics|photos|nudes)|show me|why (aren'?t|won'?t) you|
 function Thread({ m, onBack, initialDraft }: { m: Member; onBack: () => void; initialDraft: string }) {
   const session = useSession();
   const toast = useToast();
-  const { threads, send, markRead, typing, updateMessage, block, aiCredits, spendAiCredit } = useAppData();
+  const { threads, send, markRead, typing, updateMessage, block, aiCredits, spendAiCredit, sendTyping } = useAppData();
   const msgs = useMemo(() => threads[m.id] ?? [], [threads, m.id]);
   const [text, setText] = useState(initialDraft);
   const [ai, setAi] = useState(false);
@@ -444,6 +444,7 @@ function Thread({ m, onBack, initialDraft }: { m: Member; onBack: () => void; in
           value={text}
           onChange={(e) => {
             setText(e.target.value);
+            if (e.target.value) sendTyping(m.id);
             if (warn) setWarn(false);
           }}
           onKeyDown={(e) => {
@@ -599,9 +600,13 @@ function AiTray({ lastTheirs, credits, spend, onPick, onClose }: { lastTheirs: s
       if (!spend()) return setItems([]);
       setBusy(true);
       setItems(null);
-      const r = await replies(lastTheirs, t);
-      setItems(r);
-      setBusy(false);
+      try {
+        setItems(await replies(lastTheirs, t));
+      } catch {
+        setItems([]);
+      } finally {
+        setBusy(false);
+      }
     },
     [lastTheirs, spend],
   );

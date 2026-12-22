@@ -84,7 +84,12 @@ export function InstallProvider({ children }: { children: ReactNode }) {
     window.addEventListener("appinstalled", onInstalled);
 
     // Register the service worker (needed for install + offline)
-    if ("serviceWorker" in navigator && window.isSecureContext) {
+    if ("serviceWorker" in navigator && process.env.NODE_ENV !== "production") {
+      // Dev: chunk URLs aren't content-hashed, so a cache-first worker would keep serving old code
+      // (hydration mismatches, edits that "revert" after load). Remove any worker and its caches.
+      navigator.serviceWorker.getRegistrations().then((regs) => regs.forEach((r) => r.unregister()));
+      caches?.keys().then((keys) => keys.filter((k) => k.startsWith("sorevya-")).forEach((k) => caches.delete(k)));
+    } else if ("serviceWorker" in navigator && window.isSecureContext) {
       navigator.serviceWorker
         .register("/sw.js", { scope: "/" })
         .then((reg) => {

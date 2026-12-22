@@ -303,6 +303,16 @@
     background: rgb(252 204 12 / 0.35);
     color: var(--color-cream-50);
   }
+  /* Browser autofill: keep our dark fields instead of the default pale/yellow fill */
+  input:-webkit-autofill,
+  input:-webkit-autofill:hover,
+  input:-webkit-autofill:focus,
+  textarea:-webkit-autofill {
+    -webkit-text-fill-color: var(--color-cream-50);
+    caret-color: var(--color-cream-50);
+    box-shadow: 0 0 0 1000px var(--color-plum-900) inset;
+    transition: background-color 9999s ease-out 0s;
+  }
   :focus-visible {
     outline: 2px solid var(--color-gold-300);
     outline-offset: 3px;

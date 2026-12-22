@@ -4,7 +4,7 @@ import Link from "next/link";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { useSession } from "@/lib/auth/useSession";
 import { matchScore, sharedInterests } from "@/lib/match";
-import { members, type Member } from "@/lib/mock/data";
+import type { Member } from "@/lib/mock/data";
 import { ArrowRight, BadgeCheck, Flame, Lock, Mail, MapPin, ShieldCheck, Sparkles, X } from "../icons";
 import { InstallButton } from "../pwa/InstallButton";
 import { useInstall } from "../pwa/InstallProvider";
@@ -19,7 +19,7 @@ import { Composer, PostCard } from "./Moments";
  */
 export function AppHome() {
   const session = useSession();
-  const { posts, canSee, blocked, profile, aiCredits, connection } = useAppData();
+  const { posts, canSee, blocked, profile, aiCredits, connection, members } = useAppData();
   const [open, setOpen] = useState<Member | null>(null);
   const [tab, setTab] = useState<"all" | "matches">("all");
 
@@ -31,7 +31,7 @@ export function AppHome() {
         .map((m) => ({ m, score: matchScore(m, me) }))
         .sort((a, b) => b.score - a.score),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [blocked, profile.interests, profile.lookingFor],
+    [members, blocked, profile.interests, profile.lookingFor],
   );
 
   const feed = posts.filter((p) => p.by === "me" || (!blocked.has(p.by) && canSee(p))).filter((p) => tab === "all" || p.by === "me" || connection(p.by) === "connected");

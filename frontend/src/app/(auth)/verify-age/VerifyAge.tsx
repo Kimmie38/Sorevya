@@ -132,9 +132,7 @@ function Intro({ onNext }: { onNext: () => void }) {
           Start <ArrowRight size={18} />
         </SubmitButton>
       </div>
-      <Link href="/app" className="mt-5 block text-center text-sm font-semibold text-cream-300 hover:text-gold-200">
-        I&apos;ll do this later
-      </Link>
+      <p className="mt-5 text-center text-xs text-cream-500">Everyone on Sorevya completes this check before they can use the app.</p>
     </div>
   );
 }
@@ -454,8 +452,8 @@ function Passed() {
         ))}
       </ul>
       <div className="mt-9">
-        <SubmitButton type="button" onClick={() => router.push("/app")}>
-          Continue to Sorevya <ArrowRight size={18} />
+        <SubmitButton type="button" onClick={() => router.push("/welcome")}>
+          Set up your profile <ArrowRight size={18} />
         </SubmitButton>
       </div>
     </div>
@@ -469,10 +467,10 @@ function Review({ message }: { message: string }) {
         <ShieldCheck size={38} />
       </span>
       <AuthHeading title="Almost there" body={message} />
-      <p className="mt-4 text-sm text-cream-500">You can look around while you wait. Messaging and private photos unlock once you&apos;re verified.</p>
+      <p className="mt-4 text-sm text-cream-500">Sorevya opens as soon as you&apos;re verified. We&apos;ll email you, then just log in again.</p>
       <div className="mt-8">
-        <Link href="/app" className="bg-gradient-gold flex h-12 items-center justify-center gap-2 rounded-full font-bold text-plum-950">
-          Go to Sorevya <ArrowRight size={18} />
+        <Link href="/" className="flex h-12 items-center justify-center gap-2 rounded-full border border-white/15 font-bold text-cream-100 hover:border-gold-300/50">
+          Back to the site
         </Link>
       </div>
     </div>

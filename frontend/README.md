@@ -136,3 +136,18 @@ Fonts: **Cinzel** (display, matches the wordmark) and **Montserrat** (body, matc
 ## Photo credits
 
 Demo photos (members, moments, landing page) are from [Unsplash](https://unsplash.com) under the [Unsplash License](https://unsplash.com/license), loaded from `images.unsplash.com`. The list is in `src/lib/photos.ts`. If a photo fails to load, the brand illustration shows instead. Swap these for real member uploads before launch.
+
+## Demo mode vs the real API
+
+The site runs on demo data until you switch it to the API (`../backend`):
+
+| Variable (Netlify → Site configuration → Environment variables) | Value |
+|---|---|
+| `NEXT_PUBLIC_DEMO_MODE` | `false` to use the real API (leave unset for demo data) |
+| `API_ORIGIN` | Where the API runs, e.g. `https://api.sorevya.co.uk` (local: `http://localhost:4000`). `/api/*` and `/media/*` on this site are forwarded there, so the login cookie stays first-party. |
+| `NEXT_PUBLIC_WS_URL` | Live chat socket, e.g. `wss://api.sorevya.co.uk/api/ws` (needed on Netlify: its forwarding can't carry WebSockets) |
+| `NEXT_PUBLIC_API_URL` | Leave empty (only set it if you call the API directly instead of forwarding) |
+
+Local: `NEXT_PUBLIC_DEMO_MODE=false API_ORIGIN=http://localhost:4000 NEXT_PUBLIC_WS_URL=ws://localhost:4000/api/ws npm run dev` with the backend running.
+
+Staff (role `moderator` or `admin`) get **Safety console** in the account menu → `/app/admin`: reports, age-check reviews, members, country access and the activity log. Make your first admin with the backend seed script.

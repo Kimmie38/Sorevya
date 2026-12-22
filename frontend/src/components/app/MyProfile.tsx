@@ -5,9 +5,10 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { logout } from "@/lib/auth/api";
 import { writeSession } from "@/lib/auth/session";
+import { disablePush, enablePush, pushState, type PushState } from "@/lib/push";
 import { useSession } from "@/lib/auth/useSession";
-import { allInterests, lookingForOptions, memberById, promptOptions } from "@/lib/mock/data";
-import { AlertTriangle, BadgeCheck, Ban, Check, Download, Eye, EyeOff, ImageLock, Lock, MapPin, PlusSquare, ShieldCheck, Sparkles, X } from "../icons";
+import { allInterests, lookingForOptions, promptOptions } from "@/lib/mock/data";
+import { AlertTriangle, BadgeCheck, Ban, Bell, Check, Download, Eye, EyeOff, ImageLock, Lock, MapPin, PlusSquare, ShieldCheck, Sparkles, X } from "../icons";
 import { Modal } from "../ui/Modal";
 import { useToast } from "../ui/Toast";
 import { Composer, PostCard } from "./Moments";
@@ -272,20 +273,21 @@ function Photos({ profile, onChange }: { profile: Profile; onChange: (p: Profile
   const priv = profile.photos.filter((p) => p.private);
   const input = useRef<HTMLInputElement>(null);
   const [target, setTarget] = useState<"public" | "private">("public");
+  const { live } = useAppData();
 
-  // Mock moderation: scanning → live
+  // Demo moderation: scanning → live (the real API scans on upload)
   useEffect(() => {
-    if (!profile.photos.some((p) => p.status === "scanning")) return;
+    if (live || !profile.photos.some((p) => p.status === "scanning")) return;
     const t = setTimeout(() => onChange({ ...profile, photos: profile.photos.map((p) => ({ ...p, status: "live" })) }), 2200);
     return () => clearTimeout(t);
-  }, [profile, onChange]);
+  }, [profile, onChange, live]);
 
   const add = (files: FileList | null) => {
     if (!files?.length) return;
     const room = target === "public" ? MAX_PUBLIC - pub.length : MAX_PRIVATE - priv.length;
     const list = Array.from(files).slice(0, room);
     // POST /api/me/photos → private bucket → scan → live
-    const added: Photo[] = list.map((f) => ({ id: Math.random().toString(36).slice(2), url: URL.createObjectURL(f), seed: 0, private: target === "private", status: "scanning" }));
+    const added: Photo[] = list.map((f) => ({ id: Math.random().toString(36).slice(2), url: URL.createObjectURL(f), file: f, seed: 0, private: target === "private", status: "scanning" }));
     onChange({ ...profile, photos: [...profile.photos, ...added] });
     toast({ tone: "info", title: "Checking your photos", body: "Every photo is scanned before it goes live." });
   };
@@ -313,6 +315,7 @@ function Photos({ profile, onChange }: { profile: Profile; onChange: (p: Profile
           {i === 0 && kind === "public" && p.status === "live" && <span className="absolute left-2 top-2 rounded-full bg-gold-300 px-2 py-0.5 text-[10px] font-bold text-plum-950">MAIN</span>}
           {kind === "private" && <span className="absolute left-2 top-2 flex h-6 w-6 items-center justify-center rounded-full bg-plum-950/70 text-royal-200"><Lock size={12} /></span>}
           <div className="absolute inset-x-2 bottom-2 flex justify-end gap-1.5 opacity-100 transition-opacity sm:opacity-0 sm:group-hover:opacity-100">
+            {!live && (
             <button
               type="button"
               aria-label={kind === "public" ? "Make private" : "Make public"}
@@ -321,6 +324,7 @@ function Photos({ profile, onChange }: { profile: Profile; onChange: (p: Profile
             >
               {kind === "public" ? <EyeOff size={14} /> : <Eye size={14} />}
             </button>
+            )}
             <button
               type="button"
               aria-label="Delete photo"
@@ -391,7 +395,7 @@ function PrivacySettings() {
   const toast = useToast();
   const router = useRouter();
   const session = useSession();
-  const { privacy, setPrivacy, blocked, unblock } = useAppData();
+  const { privacy, setPrivacy, blocked, unblock, memberById } = useAppData();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const set = <K extends keyof Privacy>(k: K, v: Privacy[K]) => {
     // PATCH /api/me/privacy
@@ -432,6 +436,8 @@ function PrivacySettings() {
           <ShieldCheck size={14} className="mt-px shrink-0 text-gold-300" /> Your exact location is never shown to anyone, whatever you choose.
         </p>
       </Card>
+
+      <NotificationsCard previews={!!privacy.pushPreviews} setPreviews={(v) => set("pushPreviews", v)} />
 
       <Card title="Who can see my moments">
         <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Who can see my moments">
@@ -602,5 +608,51 @@ function MyMoments() {
         </ul>
       </Card>
     </div>
+  );
+}
+
+function NotificationsCard({ previews, setPreviews }: { previews: boolean; setPreviews: (v: boolean) => void }) {
+  const toast = useToast();
+  const [state, setState] = useState<PushState | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    pushState().then(setState).catch(() => setState("unsupported"));
+  }, []);
+
+  const toggle = async (on: boolean) => {
+    setBusy(true);
+    try {
+      const s = on ? await enablePush() : await disablePush();
+      setState(s);
+      if (on && s === "denied") toast({ tone: "error", title: "Notifications are blocked", body: "Allow them for Sorevya in your browser or phone settings." });
+      if (on && s === "on") toast({ tone: "success", title: "Notifications on" });
+    } catch (e) {
+      toast({ tone: "error", title: e instanceof Error ? e.message : "Couldn't turn on notifications" });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Card title="Notifications">
+      {state === "needs-install" ? (
+        <p className="flex items-start gap-2 text-sm text-cream-300">
+          <Bell size={16} className="mt-0.5 shrink-0 text-gold-300" />
+          On iPhone and iPad, add Sorevya to your Home Screen first (Share → Add to Home Screen), then turn notifications on from the app.
+        </p>
+      ) : state === "unsupported" ? (
+        <p className="text-sm text-cream-500">This browser doesn&apos;t support notifications.</p>
+      ) : (
+        <div className="space-y-1">
+          <Toggle
+            on={state === "on"}
+            onChange={(v) => !busy && state !== null && toggle(v)}
+            label="Matches and messages"
+            hint={state === "denied" ? "Blocked in your browser settings" : "Only when Sorevya isn't open"}
+          />
+          <Toggle on={previews} onChange={setPreviews} label="Show names and message text" hint="Off: your lock screen just says “New message”" />
+        </div>
+      )}
+    </Card>
   );
 }

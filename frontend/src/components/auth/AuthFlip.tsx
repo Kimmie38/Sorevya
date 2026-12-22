@@ -14,7 +14,7 @@ import {
   type FormEvent,
   type ReactNode,
 } from "react";
-import { ApiError, DEMO_MODE, login, register } from "@/lib/auth/api";
+import { ApiError, consumeMagicLink, DEMO_MODE, login, register } from "@/lib/auth/api";
 import { ageFrom, isPasswordValid, isValidDisplayName, isValidEmail, latestAllowedDob, MIN_AGE } from "@/lib/auth/validation";
 import { site } from "@/lib/site";
 import { AlertTriangle, ArrowRight, Mail, User } from "../icons";
@@ -223,6 +223,19 @@ function LoginPane({ onSwitch }: { onSwitch: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [lockedFor, setLockedFor] = useState(0);
+
+  // Magic sign-in link from the email: /login?magic=TOKEN
+  useEffect(() => {
+    const token = new URLSearchParams(window.location.search).get("magic");
+    if (!token || DEMO_MODE) return;
+    setBusy(true);
+    consumeMagicLink(token)
+      .then(() => router.replace("/app"))
+      .catch((e) => {
+        setError(e instanceof Error ? e.message : "That link didn't work. Request a new one.");
+        setBusy(false);
+      });
+  }, [router]);
 
   useEffect(() => {
     if (lockedFor <= 0) return;

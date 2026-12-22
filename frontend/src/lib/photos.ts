@@ -64,3 +64,18 @@ export const landingPhotos = {
   coffee: u("1512568400610-62da28bc8a13", 900),
   coast: u("1644514257108-c6bda12379d6", 900),
 };
+
+/** Real uploads get a seed too, so every component can keep using <MemberArt seed={…} />. */
+const uploaded = new Map<number, string>();
+const byUrl = new Map<string, number>();
+let nextSeed = 100_000;
+export function seedForUrl(url: string) {
+  let seed = byUrl.get(url);
+  if (seed === undefined) {
+    seed = nextSeed++;
+    byUrl.set(url, seed);
+    uploaded.set(seed, url);
+  }
+  return seed;
+}
+export const photoForSeed = (seed: number) => memberPhotos[seed] ?? uploaded.get(seed);

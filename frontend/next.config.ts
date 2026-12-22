@@ -7,8 +7,18 @@ const securityHeaders = [
   { key: "Permissions-Policy", value: "camera=(self), geolocation=(self), microphone=()" },
 ];
 
+/** Where the Sorevya API runs (server-side only). /api and /media on this site are forwarded there. */
+const API_ORIGIN = process.env.API_ORIGIN?.replace(/\/$/, "");
+
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  async rewrites() {
+    if (!API_ORIGIN) return [];
+    return [
+      { source: "/api/:path*", destination: `${API_ORIGIN}/api/:path*` },
+      { source: "/media/:path*", destination: `${API_ORIGIN}/media/:path*` },
+    ];
+  },
   async headers() {
     return [
       { source: "/(.*)", headers: securityHeaders },

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { members, type Member } from "@/lib/mock/data";
+import type { Member } from "@/lib/mock/data";
 import { BadgeCheck, Check, Compass, MapPin, RefreshCw, Settings } from "../icons";
 import { useAppData } from "./AppData";
 import { MemberCard, ProfileSheet } from "./MemberUI";
@@ -13,7 +13,7 @@ type Filters = { miles: number; minAge: number; maxAge: number; verified: boolea
 const defaults: Filters = { miles: 25, minAge: 18, maxAge: 60, verified: false, online: false, interests: [], q: "" };
 
 export function Discover() {
-  const { blocked } = useAppData();
+  const { blocked, members } = useAppData();
   const [f, setF] = useState<Filters>(defaults);
   const [panel, setPanel] = useState(false);
   const [open, setOpen] = useState<Member | null>(null);
@@ -35,7 +35,7 @@ export function Discover() {
         .filter((m) => !f.interests.length || f.interests.some((i) => m.interests.includes(i)))
         .filter((m) => !f.q || `${m.name} ${m.city} ${m.area} ${m.interests.join(" ")}`.toLowerCase().includes(f.q.toLowerCase()))
         .sort((a, b) => Number(b.online) - Number(a.online) || a.miles - b.miles),
-    [f, blocked],
+    [f, blocked, members],
   );
 
   const activeCount = (f.miles !== defaults.miles ? 1 : 0) + (f.verified ? 1 : 0) + (f.online ? 1 : 0) + f.interests.length + (f.minAge !== 18 || f.maxAge !== 60 ? 1 : 0);

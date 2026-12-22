@@ -15,6 +15,11 @@ export type Session = {
   ageVerified: boolean;
   profileComplete: boolean;
   privacySet: boolean;
+  // Present when signed in against the real API
+  id?: string;
+  role?: "member" | "moderator" | "admin";
+  plan?: "free" | "premium";
+  photoId?: string | null;
 };
 
 const KEY = "sorevya_demo_session";

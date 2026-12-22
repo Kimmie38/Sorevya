@@ -7,7 +7,7 @@
  *
  * Bump VERSION on every deploy that changes cached files.
  */
-const VERSION = "v1";
+const VERSION = "v2";
 const STATIC_CACHE = `sorevya-static-${VERSION}`;
 const PAGE_CACHE = `sorevya-pages-${VERSION}`;
 const OFFLINE_URL = "/offline.html";
@@ -52,6 +52,8 @@ self.addEventListener("fetch", (event) => {
 
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
+  // Local development: never serve from cache (dev chunk names are not hashed).
+  if (url.hostname === "localhost" || url.hostname === "127.0.0.1") return;
   if (NEVER_CACHE.some((re) => re.test(url.pathname))) return;
   if (req.headers.get("authorization") || req.headers.get("range")) return;
 
@@ -109,6 +111,8 @@ self.addEventListener("push", (event) => {
       icon: "/icons/icon-192.png",
       badge: "/icons/icon-192.png",
       data: { url: data.url },
+      tag: data.tag,
+      renotify: !!data.tag,
     }),
   );
 });

@@ -6,10 +6,16 @@ import {
   connectedSeed,
   incomingRequests,
   initialThreads,
+  memberById as demoMemberById,
+  members as demoMembers,
   notificationsSeed,
   unreadSeed,
+  type Member,
   type Message,
 } from "@/lib/mock/data";
+import { DEMO } from "@/lib/api/client";
+import { readOnboarding } from "@/lib/onboarding";
+import { LiveAppDataProvider } from "./LiveAppData";
 import type { Scene } from "./MomentArt";
 import { likesYou, postsSeed, type Audience, type Post } from "@/lib/mock/posts";
 
@@ -18,7 +24,7 @@ import { likesYou, postsSeed, type Audience, type Post } from "@/lib/mock/posts"
  * Each action names the API call that will replace it.
  */
 
-export type Photo = { id: string; url?: string; seed: number; private: boolean; status: "scanning" | "live" };
+export type Photo = { id: string; url?: string; file?: File; seed: number; private: boolean; status: "scanning" | "live" };
 
 export type MyProfile = {
   bio: string;
@@ -37,11 +43,20 @@ export type Privacy = {
   incognito: boolean;
   /** Default audience for new Moments, and who may see them on your profile */
   moments: Audience;
+  /** Show names and message text in phone notifications (off = discreet) */
+  pushPreviews?: boolean;
 };
 
-type Notification = { id: string; kind: string; memberId: string; text: string; at: string; read: boolean };
+export type Notification = { id: string; kind: string; memberId: string; text: string; at: string; read: boolean };
 
-type Ctx = {
+export type Ctx = {
+  /** true when talking to the real API */
+  live: boolean;
+  members: Member[];
+  memberById: (id: string) => Member | undefined;
+  sendTyping: (memberId: string) => void;
+  loadComments: (postId: string) => void;
+  loadMemberMoments: (memberId: string) => void;
   liked: Set<string>;
   toggleLike: (id: string) => void;
   connection: (id: string) => "none" | "sent" | "incoming" | "connected";
@@ -68,7 +83,7 @@ type Ctx = {
   setPrivacy: (p: Privacy) => void;
   // Moments (photo posts)
   posts: Post[];
-  addPost: (p: { url?: string; scene?: Scene; caption: string; audience: Audience }) => void;
+  addPost: (p: { url?: string; file?: File; scene?: Scene; caption: string; audience: Audience }) => void;
   deletePost: (id: string) => void;
   setPostAudience: (id: string, a: Audience) => void;
   likedPosts: Set<string>;
@@ -77,12 +92,12 @@ type Ctx = {
   canSee: (post: Post) => boolean;
   // Find your match
   decisions: Record<string, "liked" | "passed">;
-  likeMember: (id: string) => boolean; // true = it's a match
+  likeMember: (id: string) => Promise<boolean>; // true = it's a match
   passMember: (id: string) => void;
   resetDecisions: () => void;
 };
 
-const AppDataCtx = createContext<Ctx | null>(null);
+export const AppDataCtx = createContext<Ctx | null>(null);
 
 export function useAppData() {
   const c = useContext(AppDataCtx);
@@ -95,7 +110,12 @@ const uid = () => Math.random().toString(36).slice(2, 10);
 
 export const AI_DAILY_FREE = 3;
 
+/** Demo data (default) or the real API (NEXT_PUBLIC_DEMO_MODE=false). */
 export function AppDataProvider({ children }: { children: ReactNode }) {
+  return DEMO ? <DemoAppDataProvider>{children}</DemoAppDataProvider> : <LiveAppDataProvider>{children}</LiveAppDataProvider>;
+}
+
+function DemoAppDataProvider({ children }: { children: ReactNode }) {
   const [liked, setLiked] = useState<Set<string>>(new Set(["m2"]));
   const [conn, setConn] = useState<Record<string, "sent" | "incoming" | "connected">>(() => {
     const c: Record<string, "sent" | "incoming" | "connected"> = {};
@@ -109,13 +129,17 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
   const [typing, setTyping] = useState<Record<string, boolean>>({});
   const [notifications, setNotifications] = useState<Notification[]>(notificationsSeed.map((n) => ({ ...n })));
   const [aiCredits, setAiCredits] = useState(AI_DAILY_FREE);
-  const [profile, setProfile] = useState<MyProfile>({
-    bio: "",
-    interests: [],
-    lookingFor: [],
-    prompts: [{ q: "My ideal Sunday", a: "" }],
-    city: "",
-    photos: [],
+  // Starts from whatever they filled in on the "Set up your profile" screen after sign-up
+  const [profile, setProfile] = useState<MyProfile>(() => {
+    const o = typeof window !== "undefined" ? readOnboarding() : null;
+    return {
+      bio: o?.bio ?? "",
+      interests: o?.interests ?? [],
+      lookingFor: o?.lookingFor ?? [],
+      prompts: o?.prompt?.a ? [o.prompt] : [{ q: "My ideal Sunday", a: "" }],
+      city: o?.city ?? "",
+      photos: o?.photo ? [{ id: "onboarding", url: o.photo, seed: 0, private: false, status: "live" }] : [],
+    };
   });
   const [privacy, setPrivacy] = useState<Privacy>({
     location: "approximate",
@@ -245,7 +269,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       } else if (!conn[id]) {
         setConn((c) => ({ ...c, [id]: "sent" }));
       }
-      return matched;
+      return Promise.resolve(matched);
     },
     [conn],
   );
@@ -254,6 +278,12 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<Ctx>(
     () => ({
+      live: false,
+      members: demoMembers,
+      memberById: demoMemberById,
+      sendTyping: () => {},
+      loadComments: () => {},
+      loadMemberMoments: () => {},
       liked,
       toggleLike,
       connection: (id) => conn[id] ?? "none",

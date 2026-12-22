@@ -19,6 +19,10 @@ export type Post = {
   likes: number;
   comments: Comment[];
   status?: "scanning" | "live";
+  /** Live mode: total comments on the server (comments[] may hold only the latest few) */
+  commentCount?: number;
+  /** Live mode: a "matches only" moment you can't open yet */
+  locked?: boolean;
 };
 
 export const postsSeed: Post[] = [

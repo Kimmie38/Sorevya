@@ -4,10 +4,10 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ComponentType, type ReactNode, type SVGProps } from "react";
-import { logout } from "@/lib/auth/api";
+import { logout, refreshSession } from "@/lib/auth/api";
+import { DEMO } from "@/lib/api/client";
 import { useSession } from "@/lib/auth/useSession";
-import { memberById } from "@/lib/mock/data";
-import { BadgeCheck, Bell, Flame, Home, ImageLock, Lock, LogOut, MessageCircle, ShieldCheck, Sparkles, User, Users } from "../icons";
+import { BadgeCheck, Bell, Flag, Flame, Home, ImageLock, Lock, LogOut, MessageCircle, ShieldCheck, Sparkles, User, Users } from "../icons";
 import { Logo } from "../Logo";
 import { InstallButton } from "../pwa/InstallButton";
 import { useToast } from "../ui/Toast";
@@ -29,12 +29,23 @@ export function AppShell({ children }: { children: ReactNode }) {
   const session = useSession();
   const router = useRouter();
   const pathname = usePathname();
+  // Live mode: ask the API who's signed in before deciding to send them to the login page.
+  const [checked, setChecked] = useState(DEMO);
 
   useEffect(() => {
-    if (session === null) router.replace(`/login?next=${encodeURIComponent(pathname || "/app")}`);
-  }, [session, router, pathname]);
+    if (DEMO) return;
+    refreshSession().finally(() => setChecked(true));
+  }, []);
 
-  if (!session) {
+  // Email and age checks are required: nobody gets into the app without both.
+  const blockedStep = session && !session.emailVerified ? "/verify-email" : session && !session.ageVerified ? "/verify-age" : null;
+
+  useEffect(() => {
+    if (checked && session === null) router.replace(`/login?next=${encodeURIComponent(pathname || "/app")}`);
+    else if (checked && blockedStep) router.replace(blockedStep);
+  }, [checked, session, router, pathname, blockedStep]);
+
+  if (!session || blockedStep) {
     return (
       <div className="flex min-h-dvh items-center justify-center">
         <Image src="/brand/sorevya-mark.png" alt="Loading" width={90} height={72} className="animate-pulse" />
@@ -172,7 +183,7 @@ function useOutsideClose(open: boolean, close: () => void) {
 const notifIcon = { request: Users, photo: ImageLock, message: MessageCircle, view: User } as Record<string, typeof User>;
 
 function Notifications() {
-  const { notifications, markAllNotificationsRead } = useAppData();
+  const { notifications, markAllNotificationsRead, memberById } = useAppData();
   const [open, setOpen] = useState(false);
   const ref = useOutsideClose(open, () => setOpen(false));
   const count = notifications.filter((n) => !n.read).length;
@@ -268,13 +279,14 @@ function AccountMenu() {
         <div className="absolute right-0 top-full mt-2 w-64 border border-white/10 bg-plum-900/95 backdrop-blur-xl animate-[toast-in_0.35s_both] overflow-hidden rounded-3xl p-2 shadow-2xl">
           <div className="px-3 pb-3 pt-2">
             <p className="truncate font-semibold text-cream-50">{session.displayName}</p>
-            <p className="truncate text-xs text-cream-500">{session.email} · Free plan</p>
+            <p className="truncate text-xs text-cream-500">{session.email} · {session.plan === "premium" ? "Premium" : "Free plan"}</p>
           </div>
           {[
             { href: "/app/profile", label: "My profile", icon: User },
             { href: "/app/profile?tab=privacy", label: "Privacy & settings", icon: Lock },
             { href: "/membership", label: "Go Premium", icon: Sparkles },
             { href: "/safety", label: "Safety Centre", icon: ShieldCheck },
+            ...(session?.role === "admin" || session?.role === "moderator" || DEMO ? [{ href: "/app/admin", label: "Safety console (staff)", icon: Flag }] : []),
           ].map((l) => (
             <Link key={l.href} href={l.href} onClick={() => setOpen(false)} className="flex items-center gap-3 rounded-2xl px-3 py-2.5 text-sm font-medium text-cream-100 hover:bg-white/5">
               <l.icon size={18} className="text-gold-300" /> {l.label}

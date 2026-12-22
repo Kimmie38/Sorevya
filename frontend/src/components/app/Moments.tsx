@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useSession } from "@/lib/auth/useSession";
-import { memberById, type Member } from "@/lib/mock/data";
+import type { Member } from "@/lib/mock/data";
 import type { Audience, Post } from "@/lib/mock/posts";
 import { BadgeCheck, Camera, Check, EyeOff, Flag, Globe, Heart, Lock, MapPin, MessageCircle, ScanCheck, Send, Trash, Users } from "../icons";
 import { Modal } from "../ui/Modal";
@@ -57,7 +57,7 @@ function AudienceTag({ audience }: { audience: Audience }) {
 export function PostCard({ post, onOpenMember, index = 0 }: { post: Post; onOpenMember?: (m: Member) => void; index?: number }) {
   const session = useSession();
   const toast = useToast();
-  const { likedPosts, togglePostLike, addComment, connection, connect, deletePost, profile } = useAppData();
+  const { likedPosts, togglePostLike, addComment, connection, connect, deletePost, profile, memberById, loadComments, live } = useAppData();
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState("");
   const [pop, setPop] = useState(0);
@@ -87,6 +87,11 @@ export function PostCard({ post, onOpenMember, index = 0 }: { post: Post; onOpen
     lastTap.current = t;
   };
   const shown = open ? post.comments : post.comments.slice(-1);
+  const commentTotal = post.commentCount ?? post.comments.length;
+  const openComments = () => {
+    setOpen(true);
+    if (live && commentTotal > post.comments.length) loadComments(post.id);
+  };
 
   return (
     <article
@@ -189,8 +194,8 @@ export function PostCard({ post, onOpenMember, index = 0 }: { post: Post; onOpen
           <Heart size={21} className={liked ? "fill-heart-500 text-heart-500" : ""} /> {post.likes}
           <span className="sr-only">likes</span>
         </button>
-        <button type="button" onClick={() => setOpen(true)} className="flex h-10 items-center gap-1.5 rounded-full px-3 text-sm font-semibold text-cream-100 hover:bg-white/5">
-          <MessageCircle size={20} /> {post.comments.length}
+        <button type="button" onClick={openComments} className="flex h-10 items-center gap-1.5 rounded-full px-3 text-sm font-semibold text-cream-100 hover:bg-white/5">
+          <MessageCircle size={20} /> {commentTotal}
           <span className="sr-only">comments</span>
         </button>
         <span className="flex-1" />
@@ -242,9 +247,9 @@ export function PostCard({ post, onOpenMember, index = 0 }: { post: Post; onOpen
         )}
 
         {/* Comments */}
-        {post.comments.length > 1 && !open && (
-          <button type="button" onClick={() => setOpen(true)} className="mt-3 text-xs font-semibold text-cream-500 hover:text-cream-300">
-            View all {post.comments.length} comments
+        {commentTotal > 1 && !open && (
+          <button type="button" onClick={openComments} className="mt-3 text-xs font-semibold text-cream-500 hover:text-cream-300">
+            View all {commentTotal} comments
           </button>
         )}
         {shown.length > 0 && (
@@ -303,9 +308,10 @@ const sceneLabel: Record<Scene, string> = {
 export function Composer() {
   const session = useSession();
   const toast = useToast();
-  const { addPost, privacy, profile } = useAppData();
+  const { addPost, privacy, profile, live } = useAppData();
   const [open, setOpen] = useState(false);
   const [url, setUrl] = useState<string | undefined>();
+  const [pickedFile, setPickedFile] = useState<File | undefined>();
   const [scene, setScene] = useState<Scene | undefined>();
   const [caption, setCaption] = useState("");
   const [audience, setAudience] = useState<Audience>(privacy.moments);
@@ -318,6 +324,7 @@ export function Composer() {
 
   const reset = () => {
     setUrl(undefined);
+    setPickedFile(undefined);
     setScene(undefined);
     setCaption("");
   };
@@ -326,6 +333,7 @@ export function Composer() {
     if (!f.type.startsWith("image/")) return toast({ tone: "error", title: "Please choose a photo" });
     if (f.size > 15 * 1024 * 1024) return toast({ tone: "error", title: "That photo is over 15 MB" });
     setScene(undefined);
+    setPickedFile(f);
     setUrl(URL.createObjectURL(f));
   };
   const has = !!url || !!scene;
@@ -384,7 +392,7 @@ export function Composer() {
             </button>
           )}
 
-          {!has && (
+          {!has && !live && (
             <div>
               <p className="text-[11px] font-bold uppercase tracking-wider text-cream-500">Or try a sample (demo)</p>
               <div className="mt-2 flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none]">
@@ -447,10 +455,11 @@ export function Composer() {
             type="button"
             disabled={!has}
             onClick={() => {
-              addPost({ url, scene, caption: caption.trim(), audience });
+              addPost({ url, file: pickedFile, scene, caption: caption.trim(), audience });
               toast({ tone: "success", title: "Moment shared", body: audience === "matches" ? "Only your matches can see it." : "It's live after a quick safety check." });
               setOpen(false);
               setUrl(undefined);
+              setPickedFile(undefined);
               setScene(undefined);
               setCaption("");
               window.scrollTo({ top: 0, behavior: "smooth" });
@@ -470,7 +479,8 @@ export function Composer() {
 /* ------------------------------------------------------------------ */
 
 export function MomentsGrid({ memberId, name }: { memberId: string; name: string }) {
-  const { posts, canSee } = useAppData();
+  const { posts, canSee, loadMemberMoments } = useAppData();
+  useEffect(() => loadMemberMoments(memberId), [memberId, loadMemberMoments]);
   const [view, setView] = useState<Post | null>(null);
   const theirs = posts.filter((p) => p.by === memberId);
   if (!theirs.length) return <p className="rounded-2xl border border-white/[0.07] p-4 text-center text-sm text-cream-500">No moments yet.</p>;
