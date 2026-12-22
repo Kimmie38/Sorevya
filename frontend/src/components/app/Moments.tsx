@@ -297,7 +297,7 @@ export function PostCard({ post, onOpenMember, index = 0 }: { post: Post; onOpen
 /* ------------------------------------------------------------------ */
 
 const sceneLabel: Record<Scene, string> = {
-  brunch: "Brunch", coffee: "Coffee", sunset: "Sunset", gig: "Gig", beach: "Beach", city: "City", pizza: "Pizza", hike: "Hike", cocktail: "Drinks", books: "Books",
+  brunch: "Brunch", coffee: "Coffee", sunset: "Sunset", gig: "Gig", beach: "Beach", city: "City", pizza: "Pizza", hike: "Hike", cocktail: "Drinks", books: "Books", walk: "Walk", karaoke: "Karaoke",
 };
 
 export function Composer() {

@@ -132,3 +132,7 @@ Fonts: **Cinzel** (display, matches the wordmark) and **Montserrat** (body, matc
 - **PWA:** manifest, icons and theme colour are in place. The service worker (offline + push) comes with the
   app shell. Private media must **never** be cached by the service worker.
 - Profile art in the hero is abstract SVG: no real people's photos are used.
+
+## Photo credits
+
+Demo photos (members, moments, landing page) are from [Unsplash](https://unsplash.com) under the [Unsplash License](https://unsplash.com/license), loaded from `images.unsplash.com`. The list is in `src/lib/photos.ts`. If a photo fails to load, the brand illustration shows instead. Swap these for real member uploads before launch.

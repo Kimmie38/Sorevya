@@ -7,6 +7,7 @@ import { Marquee } from "@/components/Marquee";
 import { MembershipTeaser } from "@/components/Membership";
 import { SafetyTeaser } from "@/components/Safety";
 import { AiSection } from "@/components/AiSection";
+import { RealMoments } from "@/components/RealMoments";
 
 export default function HomePage() {
   return (
@@ -14,6 +15,7 @@ export default function HomePage() {
       <Hero />
       <Marquee />
       <Features />
+      <RealMoments />
       <HowItWorks />
       <AiSection />
       <SafetyTeaser />

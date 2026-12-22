@@ -14,9 +14,9 @@ type Profile = {
 };
 
 const profiles: Profile[] = [
-  { name: "Sam", meta: "31 · Manchester · ~4 miles away", tags: ["Jazz bars", "Weekend trips", "Socials"], badge: "Verified", art: 4 },
-  { name: "Priya", meta: "27 · Leeds · ~2 miles away", tags: ["Comedy nights", "Yoga", "Brunch"], badge: "Verified", art: 0 },
-  { name: "Jordan", meta: "34 · Bristol · ~7 miles away", tags: ["Festivals", "Dinner parties", "Travel"], badge: "Verified", art: 3 },
+  { name: "Sam", meta: "31 · Manchester · ~4 miles away", tags: ["Jazz bars", "Weekend trips", "Socials"], badge: "Verified", art: 113 },
+  { name: "Priya", meta: "27 · Leeds · ~2 miles away", tags: ["Comedy nights", "Yoga", "Brunch"], badge: "Verified", art: 103 },
+  { name: "Jordan", meta: "34 · Bristol · ~7 miles away", tags: ["Festivals", "Dinner parties", "Travel"], badge: "Verified", art: 101 },
 ];
 
 const aiLines = [

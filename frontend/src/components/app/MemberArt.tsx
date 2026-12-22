@@ -1,9 +1,11 @@
+"use client";
+
 /**
- * Abstract placeholder portrait in brand colours, used until members
- * upload real photos (and in demos, so no real people are shown).
- * The same seed always draws the same picture.
+ * Member picture. Seeds 100+ are demo photos (lib/photos.ts); lower seeds, or a photo
+ * that fails to load, draw an abstract portrait in brand colours.
  */
-import { useId } from "react";
+import { useId, useState } from "react";
+import { memberPhotos } from "@/lib/photos";
 
 const palettes = [
   ["#c026d3", "#4e0a62"],
@@ -21,6 +23,28 @@ const gold = [
 ];
 
 export function MemberArt({ seed, className = "", blur = false }: { seed: number; className?: string; blur?: boolean }) {
+  const [failed, setFailed] = useState(false);
+  const photo = memberPhotos[seed];
+  if (photo && !failed) {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img
+        src={photo}
+        alt=""
+        aria-hidden="true"
+        draggable={false}
+        loading="lazy"
+        decoding="async"
+        referrerPolicy="no-referrer"
+        onError={() => setFailed(true)}
+        className={`h-full w-full object-cover ${blur ? "scale-110 blur-2xl" : ""} ${className}`}
+      />
+    );
+  }
+  return <ArtSvg seed={seed % 100} className={className} blur={blur} />;
+}
+
+function ArtSvg({ seed, className = "", blur = false }: { seed: number; className?: string; blur?: boolean }) {
   const [a, b] = palettes[seed % palettes.length];
   const g = gold[seed % gold.length];
   const hair = seed % 4;

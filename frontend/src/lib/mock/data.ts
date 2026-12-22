@@ -17,7 +17,7 @@ export type Member = {
   interests: string[];
   lookingFor: string[];
   prompts: { q: string; a: string }[];
-  art: number[]; // portrait seeds (first = main photo)
+  art: number[]; // photo seeds, see lib/photos.ts (first = main photo)
   privateCount: number;
 };
 
@@ -27,84 +27,84 @@ export const members: Member[] = [
     bio: "Gig-goer, terrible dancer, excellent Sunday roast critic. Looking for someone who laughs easily and plans spontaneous weekends.",
     interests: ["Live music", "Sunday roasts", "Festivals", "Travel"], lookingFor: ["Dating", "Socials & events"],
     prompts: [{ q: "My ideal Sunday", a: "Long walk, longer lunch, a gig in the evening." }, { q: "Green flag", a: "You text back when you say you will." }],
-    art: [3, 9, 15], privateCount: 3,
+    art: [101, 203, 205], privateCount: 3,
   },
   {
     id: "m2", name: "Maya", age: 29, area: "Northern Quarter", city: "Manchester", miles: 2, verified: true, online: true, lastActive: "Online now",
     bio: "Designer by day, karaoke menace by night. Will absolutely judge your cocktail order (kindly).",
     interests: ["Cocktails", "Art & galleries", "Karaoke", "Brunch"], lookingFor: ["Dating", "Friendship"],
     prompts: [{ q: "Two truths and a lie", a: "I've met a penguin, I can't whistle, I hate cheese." }, { q: "Let's debate", a: "Pineapple on pizza is fine, actually." }],
-    art: [4, 10, 22], privateCount: 2,
+    art: [102, 201, 211], privateCount: 2,
   },
   {
     id: "m3", name: "Priya", age: 27, area: "Headingley", city: "Leeds", miles: 4, verified: true, online: false, lastActive: "Active 20 min ago",
     bio: "Stand-up comedy fan, yoga at 7am, brunch at 11. Here to meet kind, curious people.",
     interests: ["Comedy", "Yoga", "Brunch", "Theatre"], lookingFor: ["Dating", "Just exploring"],
     prompts: [{ q: "I'm happiest when", a: "Front row at a comedy night, crying with laughter." }],
-    art: [0, 6, 12], privateCount: 1,
+    art: [103, 208, 212], privateCount: 1,
   },
   {
     id: "m4", name: "Leo", age: 31, area: "Shoreditch", city: "London", miles: 6, verified: true, online: false, lastActive: "Active 1 hr ago",
     bio: "Chef who never cooks at home. Vinyl collector. Happiest at a market on a Saturday morning.",
     interests: ["Foodie", "Vinyl", "Markets", "Cinema"], lookingFor: ["Casual connections", "Dating"],
     prompts: [{ q: "Best meal I've ever had", a: "A tiny taco stand in Mexico City. Still dreaming about it." }],
-    art: [1, 7, 13], privateCount: 4,
+    art: [104, 206, 207], privateCount: 4,
   },
   {
     id: "m5", name: "Aisha", age: 30, area: "Jewellery Quarter", city: "Birmingham", miles: 8, verified: true, online: true, lastActive: "Online now",
     bio: "Bookshop wanderer and amateur salsa dancer. Big believer in second dates and good playlists.",
     interests: ["Book clubs", "Dancing", "Live music", "Wellness & spa"], lookingFor: ["Dating"],
     prompts: [{ q: "Swipe right if", a: "You'll let me pick the restaurant." }],
-    art: [2, 8, 14], privateCount: 0,
+    art: [105, 209, 202], privateCount: 0,
   },
   {
     id: "m6", name: "Tom", age: 36, area: "Kemptown", city: "Brighton", miles: 12, verified: false, online: false, lastActive: "Active yesterday",
     bio: "Sea swimmer, all year round. Board-game evangelist. Make me a cup of tea and I'm yours.",
     interests: ["Board games", "Hiking", "Sea swimming", "Pub quizzes"], lookingFor: ["Friendship", "Socials & events"],
     prompts: [{ q: "Unpopular opinion", a: "Cold-water swimming in January is fun." }],
-    art: [5, 11, 17], privateCount: 0,
+    art: [106, 210, 204], privateCount: 0,
   },
   {
     id: "m7", name: "Chloe", age: 26, area: "Finnieston", city: "Glasgow", miles: 5, verified: true, online: false, lastActive: "Active 3 hr ago",
     bio: "Festival season is my personality. Plant parent to 34 plants. Good at playlists, bad at plans.",
     interests: ["Festivals", "Plants", "Dancing", "Travel"], lookingFor: ["Casual connections", "Socials & events"],
     prompts: [{ q: "We'll get along if", a: "You know at least one song word-for-word." }],
-    art: [16, 4, 20], privateCount: 2,
+    art: [107, 205, 201], privateCount: 2,
   },
   {
     id: "m8", name: "Ezra", age: 33, area: "Roath", city: "Cardiff", miles: 9, verified: true, online: true, lastActive: "Online now",
     bio: "Photographer and coffee nerd. I'll show you the best hidden spots in the city.",
     interests: ["Photography", "Coffee", "Hiking", "Art & galleries"], lookingFor: ["Dating", "Friendship"],
     prompts: [{ q: "First date idea", a: "Golden-hour walk, then the best flat white in Cardiff." }],
-    art: [19, 3, 9], privateCount: 1,
+    art: [108, 202, 203], privateCount: 1,
   },
   {
     id: "m9", name: "Nia", age: 28, area: "Stockbridge", city: "Edinburgh", miles: 15, verified: true, online: false, lastActive: "Active 2 days ago",
     bio: "Doctor who needs reminding to have fun. Fluent in sarcasm and Spanish.",
     interests: ["Travel", "Theatre", "Fitness", "Cocktails"], lookingFor: ["Dating"],
     prompts: [{ q: "Weekends are for", a: "Escaping to the Highlands with no signal." }],
-    art: [18, 0, 6], privateCount: 0,
+    art: [109, 204, 210], privateCount: 0,
   },
   {
     id: "m10", name: "Kai", age: 32, area: "Ropewalks", city: "Liverpool", miles: 7, verified: true, online: false, lastActive: "Active 40 min ago",
     bio: "DJ on weekends, accountant on weekdays. Yes, both. Ask me for a playlist.",
     interests: ["Dancing", "Live music", "Gaming", "Foodie"], lookingFor: ["Socials & events", "Casual connections"],
     prompts: [{ q: "Ask me about", a: "The time I played a set at a wedding by accident." }],
-    art: [21, 5, 11], privateCount: 2,
+    art: [110, 209, 206], privateCount: 2,
   },
   {
     id: "m11", name: "Ruby", age: 35, area: "Jesmond", city: "Newcastle", miles: 10, verified: true, online: true, lastActive: "Online now",
     bio: "Theatre lover, terrible at crosswords, great at spontaneous road trips.",
     interests: ["Theatre", "Weekend getaways", "Wine", "Comedy"], lookingFor: ["Dating", "Just exploring"],
     prompts: [{ q: "Let's go", a: "Anywhere with a coastline and a chippy." }],
-    art: [23, 1, 7], privateCount: 1,
+    art: [111, 211, 205], privateCount: 1,
   },
   {
     id: "m12", name: "Marcus", age: 38, area: "Hockley", city: "Nottingham", miles: 18, verified: false, online: false, lastActive: "Active 4 days ago",
     bio: "Recently back in the dating world. Loves cooking for friends and long countryside walks.",
     interests: ["Cooking", "Hiking", "Cinema", "Wine"], lookingFor: ["Dating", "Friendship"],
     prompts: [{ q: "Perfect night in", a: "Cooking something ambitious and a film I've seen ten times." }],
-    art: [12, 18, 2], privateCount: 0,
+    art: [112, 207, 208], privateCount: 0,
   },
 ];
 

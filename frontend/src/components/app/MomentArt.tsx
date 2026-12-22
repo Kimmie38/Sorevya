@@ -1,14 +1,39 @@
-import { useId } from "react";
+"use client";
+
+import { useId, useState } from "react";
+import { scenePhotos } from "@/lib/photos";
 
 /**
  * Illustrated "moment" scenes (food, coffee, sunsets, gigs…) used for the demo feed,
  * so no real people's photos are shown. Real uploads replace these.
  */
-export type Scene = "brunch" | "coffee" | "sunset" | "gig" | "beach" | "city" | "pizza" | "hike" | "cocktail" | "books";
+export type Scene = "brunch" | "coffee" | "sunset" | "gig" | "beach" | "city" | "pizza" | "hike" | "cocktail" | "books" | "walk" | "karaoke";
 
 export const scenes: Scene[] = ["brunch", "coffee", "sunset", "gig", "beach", "city", "pizza", "hike", "cocktail", "books"];
 
 export function MomentArt({ scene, className = "", blur = false }: { scene: Scene; className?: string; blur?: boolean }) {
+  const [failed, setFailed] = useState(false);
+  const photo = scenePhotos[scene];
+  if (photo && !failed) {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img
+        src={photo}
+        alt=""
+        aria-hidden="true"
+        draggable={false}
+        loading="lazy"
+        decoding="async"
+        referrerPolicy="no-referrer"
+        onError={() => setFailed(true)}
+        className={`h-full w-full object-cover ${blur ? "scale-110 blur-2xl" : ""} ${className}`}
+      />
+    );
+  }
+  return <SceneSvg scene={scene} className={className} blur={blur} />;
+}
+
+function SceneSvg({ scene, className = "", blur = false }: { scene: Scene; className?: string; blur?: boolean }) {
   const id = `mo${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
   return (
     <svg viewBox="0 0 400 400" preserveAspectRatio="xMidYMid slice" className={`h-full w-full ${className}`} aria-hidden="true">
@@ -51,6 +76,8 @@ const sky: Record<Scene, [string, string]> = {
   hike: ["#e46c0c", "#4e0a62"],
   cocktail: ["#2a0838", "#c026d3"],
   books: ["#4e0a62", "#13051b"],
+  walk: ["#e46c0c", "#4e0a62"],
+  karaoke: ["#0b0310", "#4e0a62"],
 };
 
 function draw(scene: Scene, id: string) {
@@ -94,6 +121,7 @@ function draw(scene: Scene, id: string) {
         </>
       );
     case "gig":
+    case "karaoke":
       return (
         <>
           <path d="M80 0 30 260h100Z" fill="#fce454" opacity="0.25" />
@@ -174,6 +202,7 @@ function draw(scene: Scene, id: string) {
         </>
       );
     case "hike":
+    case "walk":
       return (
         <>
           <circle cx="110" cy="100" r="40" fill="#fff4c2" />

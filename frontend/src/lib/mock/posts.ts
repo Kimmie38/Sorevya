@@ -38,8 +38,8 @@ export const postsSeed: Post[] = [
   { id: "p8", by: "m10", scene: "city", caption: "Liverpool lights from the rooftop. Set starts at 10 🎧", at: "Yesterday", audience: "everyone", likes: 55, comments: [] },
   { id: "p9", by: "m3", scene: "cocktail", caption: "Friday plans: comedy night then cocktails 🍸", at: "2 days ago", audience: "matches", likes: 38, comments: [] },
   { id: "p10", by: "m9", scene: "hike", caption: "Highlands with zero signal. Bliss.", at: "3 days ago", audience: "everyone", likes: 81, comments: [] },
-  { id: "p11", by: "m2", scene: "cocktail", caption: "Karaoke warm-up drinks 🎤", at: "3 days ago", audience: "matches", likes: 22, comments: [] },
-  { id: "p12", by: "m1", scene: "hike", caption: "Weekend walk up Leigh Woods.", at: "4 days ago", audience: "everyone", likes: 19, comments: [] },
+  { id: "p11", by: "m2", scene: "karaoke", caption: "Karaoke warm-up drinks 🎤", at: "3 days ago", audience: "matches", likes: 22, comments: [] },
+  { id: "p12", by: "m1", scene: "walk", caption: "Weekend walk up Leigh Woods.", at: "4 days ago", audience: "everyone", likes: 19, comments: [] },
 ];
 
 /** Demo: members who have already liked you, so liking them back is a match. */
