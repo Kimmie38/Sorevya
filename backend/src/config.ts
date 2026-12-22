@@ -31,9 +31,12 @@ const schema = z.object({
   STORAGE_DIR: z.string().default("./uploads"),
   MAX_UPLOAD_MB: z.coerce.number().default(15),
 
-  /** Age assurance: 'dev' auto-passes (never in production). Real providers post to the webhook. */
-  AGE_PROVIDER: z.enum(["dev", "yoti", "veriff"]).default("dev"),
-  AGE_WEBHOOK_SECRET: z.string().default("change-me"),
+  /** Age assurance: 'inhouse' = our own ID + live selfie checker (verifier service); 'dev' auto-passes (never in production). */
+  AGE_PROVIDER: z.enum(["inhouse", "dev"]).default("dev"),
+  VERIFIER_URL: z.string().url().default("http://localhost:8000"),
+  VERIFIER_SECRET: z.string().default(""),
+  /** 32-byte key (base64) used to encrypt ID images while a moderator reviews them */
+  AGE_REVIEW_KEY: z.string().optional(),
 
   /** Sorevya AI: 'templates' works offline; 'anthropic' calls the Claude API */
   AI_PROVIDER: z.enum(["templates", "anthropic"]).default("templates"),
@@ -51,7 +54,7 @@ export const config = parsed.data;
 
 if (config.NODE_ENV === "production") {
   if (config.AGE_PROVIDER === "dev") throw new Error("AGE_PROVIDER=dev is not allowed in production");
-  if (config.AGE_WEBHOOK_SECRET === "change-me") throw new Error("Set AGE_WEBHOOK_SECRET");
+  if (config.AGE_PROVIDER === "inhouse" && (!config.VERIFIER_SECRET || !config.AGE_REVIEW_KEY)) throw new Error("Set VERIFIER_SECRET and AGE_REVIEW_KEY");
   if (config.MAIL_DRIVER === "console") console.warn("MAIL_DRIVER=console: emails are only logged");
   if (config.DEV_COUNTRY) throw new Error("DEV_COUNTRY must not be set in production");
 }

@@ -2,7 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { config } from "../config.js";
 import { exec, one, tx, type Db } from "../db.js";
-import { hashPassword, hmacHex, newCode, newToken, safeEqualHex, sha256, verifyPassword } from "../lib/crypto.js";
+import { hashPassword, newCode, newToken, sha256, verifyPassword } from "../lib/crypto.js";
 import { badRequest, conflict, forbidden, HttpError, parse } from "../lib/http.js";
 import { emails, sendMail } from "../lib/mailer.js";
 import { ageOn } from "../lib/age.js";
@@ -260,43 +260,13 @@ export async function authRoutes(app: FastifyInstance) {
       return { status: "passed", session: await sessionPayload(u.id) };
     }
 
-    // Real provider: create a check, hand the reference to the provider SDK in the browser.
-    // The provider calls /api/age-assurance/webhook with the result.
-    const reference = newToken(16);
-    await exec(`INSERT INTO age_checks (user_id, provider, provider_ref, method) VALUES ($1, $2, $3, $4)`, [u.id, config.AGE_PROVIDER, reference, method]);
-    return { status: "pending", provider: config.AGE_PROVIDER, reference };
+    // Production uses the in-house check: POST /api/age-check/challenge, then /api/age-check/submit.
+    throw badRequest("use_age_check", "Please verify with your ID and a live selfie.");
   });
 
   app.get("/api/age-assurance/status", async (req) => {
     const u = requireUser(req);
     const row = await one<{ status: string }>(`SELECT status FROM age_checks WHERE user_id = $1 ORDER BY created_at DESC LIMIT 1`, [u.id]);
     return { status: u.ageVerified ? "passed" : (row?.status ?? "none") };
-  });
-
-  // Provider webhook: body is signed with HMAC-SHA256 (hex) in the X-Signature header.
-  await app.register(async (scope) => {
-    scope.removeContentTypeParser("application/json");
-    scope.addContentTypeParser("application/json", { parseAs: "string" }, (_req, body, done) => done(null, body));
-    scope.post("/api/age-assurance/webhook", async (req) => {
-      const raw = String(req.body ?? "");
-      const sig = String(req.headers["x-signature"] ?? "");
-      if (!safeEqualHex(sig, hmacHex(config.AGE_WEBHOOK_SECRET, raw))) throw forbidden("bad_signature");
-      const evt = parse(
-        z.object({ reference: z.string().min(8).max(100), status: z.enum(["passed", "failed"]), method: z.string().max(30).optional() }),
-        JSON.parse(raw),
-      );
-      await tx(async (db) => {
-        const check = await one<{ user_id: string }>(
-          `UPDATE age_checks SET status = $2, method = COALESCE($3, method), completed_at = now()
-           WHERE provider = $4 AND provider_ref = $1 AND status = 'pending' RETURNING user_id`,
-          [evt.reference, evt.status, evt.method ?? null, config.AGE_PROVIDER],
-          db,
-        );
-        if (check && evt.status === "passed") {
-          await exec(`UPDATE users SET age_verified_at = now(), age_method = $2 WHERE id = $1`, [check.user_id, evt.method ?? "provider"], db);
-        }
-      });
-      return { ok: true };
-    });
   });
 }

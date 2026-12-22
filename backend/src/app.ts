@@ -10,6 +10,7 @@ import { HttpError } from "./lib/http.js";
 import { authPlugin } from "./plugins/auth.js";
 import { geoPlugin } from "./plugins/geo.js";
 import { adminRoutes } from "./routes/admin.js";
+import { ageCheckRoutes } from "./routes/ageCheck.js";
 import { aiRoutes } from "./routes/ai.js";
 import { authRoutes } from "./routes/auth.js";
 import { matchRoutes } from "./routes/match.js";
@@ -75,6 +76,7 @@ export async function buildApp() {
   await app.register(messageRoutes);
   await app.register(safetyRoutes);
   await app.register(aiRoutes);
+  await app.register(ageCheckRoutes);
   await app.register(adminRoutes);
 
   return app;

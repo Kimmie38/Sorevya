@@ -35,7 +35,7 @@ export function countryOf(req: FastifyRequest): string | null {
 }
 
 // Routes that work from anywhere: health, region status, admin, sign-in/out for admins.
-const OPEN = [/^\/api\/health/, /^\/api\/geo\/status/, /^\/api\/admin\//, /^\/api\/auth\/(login|logout|session)/, /^\/api\/age-assurance\/webhook/];
+const OPEN = [/^\/api\/health/, /^\/api\/geo\/status/, /^\/api\/admin\//, /^\/api\/auth\/(login|logout|session)/];
 
 export async function geoPlugin(app: FastifyInstance) {
   app.addHook("onRequest", async (req) => {

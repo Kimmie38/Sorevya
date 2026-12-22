@@ -24,11 +24,25 @@ services:
       DATABASE_URL: postgres://sorevya:${POSTGRES_PASSWORD}@db:5432/sorevya
       STORAGE_DIR: /data/uploads
       TRUST_CLOUDFLARE: "true"
+      AGE_PROVIDER: inhouse
+      VERIFIER_URL: http://verifier:8000
     volumes:
       - uploads:/data/uploads
     depends_on:
       db:
         condition: service_healthy
+      verifier:
+        condition: service_started
+
+  # In-house age check (ID reading, liveness, face match). Internal only: no ports exposed.
+  verifier:
+    build: ./verifier
+    restart: unless-stopped
+    environment:
+      VERIFIER_SECRET: ${VERIFIER_SECRET:?set VERIFIER_SECRET in .env}
+    read_only: true
+    tmpfs:
+      - /tmp
 
   caddy:
     image: caddy:2-alpine

@@ -1,6 +1,7 @@
 import { buildApp } from "./app.js";
 import { config } from "./config.js";
 import { pool } from "./db.js";
+import { expireReviews } from "./routes/ageCheck.js";
 
 const app = await buildApp();
 
@@ -15,6 +16,7 @@ const cleanup = setInterval(
          SELECT 1`,
       )
       .catch((e) => app.log.error(e));
+    expireReviews().catch((e) => app.log.error(e));
   },
   60 * 60 * 1000,
 );

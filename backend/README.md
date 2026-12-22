@@ -29,7 +29,7 @@ npm run dev                                       # http://localhost:4000/api/he
    - `APP_URL=https://sorevya.co.uk`
    - `COOKIE_DOMAIN=.sorevya.co.uk`
    - `MAIL_DRIVER=resend` and `RESEND_API_KEY`
-   - `AGE_PROVIDER` and `AGE_WEBHOOK_SECRET`
+   - `VERIFIER_SECRET` and `AGE_REVIEW_KEY` (`openssl rand -base64 32` for each)
    - `ADMIN_EMAIL` and `ADMIN_PASSWORD`
 3. **Start it.** Run `docker compose up -d --build`. Migrations run automatically when the API container starts.
 4. **First admin.** Run `docker compose exec api node dist/seed.js`. It uses `ADMIN_EMAIL` + `ADMIN_PASSWORD` from `.env`. Remove the password from `.env` afterwards.
@@ -45,7 +45,7 @@ npm run dev                                       # http://localhost:4000/api/he
 | Sessions | Random token in an httpOnly, `Secure`, `SameSite=Lax` cookie. Only a SHA-256 hash is stored. 30 days, or 1 day without "remember me". |
 | Passwords | scrypt. Login locks for 1 minute after 5 misses, doubling up to 15 minutes. Same response for unknown emails. |
 | CSRF | Every POST/PATCH/PUT/DELETE must come from an allowed `Origin` (`APP_URL` + `EXTRA_ORIGINS`). |
-| Age | 18+ is checked at sign-up (UK date) and enforced by a database constraint. The provider result arrives by signed webhook. No ID images are stored. |
+| Age | 18+ is checked at sign-up (UK date) and enforced by a database constraint. Then our **own age check** (`verifier/`): photo ID + live selfie with random head turns + face match, and the ID's date of birth must equal the sign-up one. Unsure results go to a moderator review queue (images encrypted, deleted on decision or after 7 days). Otherwise no ID images are stored. |
 | Photos | Re-encoded to WebP, max 2048px, with **all metadata stripped (including GPS)**. Stored privately on the server and served only through `GET /media/:id` after a permission check. Private photos are sent with `no-store`. |
 | Consent | Private photos need a match and the owner's yes. The owner can revoke at any time. Unmatching or blocking revokes it both ways. |
 | Location | Rounded to about 1 km when saved. Other people see miles rounded to 1 (area), to 5 (approximate) or nothing (hidden). |
@@ -70,7 +70,9 @@ All responses are JSON. Errors look like `{ "error": "code", "message": "Human m
 | `POST /api/auth/magic-link` | `{email}` → email with `APP_URL/login?magic=TOKEN` · `POST /api/auth/magic-link/consume` `{token}` |
 | `POST /api/auth/forgot-password` | `{email}` → email with `APP_URL/reset-password?token=TOKEN` · `POST /api/auth/reset-password` `{token, password}` |
 | `POST /api/auth/change-password` | `{current, password}` |
-| `POST /api/age-assurance/session` | `{method: "selfie" \| "id"}` · `GET /api/age-assurance/status` · `POST /api/age-assurance/webhook` (provider, HMAC `X-Signature`) |
+| `POST /api/age-check/challenge` | → `{challengeId, poses}` (random head-turn order, valid 5 min) |
+| `POST /api/age-check/submit` | multipart `challengeId`, `document` (ID photo), `frame` × poses → `{status: passed \| review \| failed, message, retry, session}` |
+| `GET /api/age-assurance/status` | latest check status · `POST /api/age-assurance/session` passes instantly in dev only |
 
 **Me**
 
@@ -139,12 +141,13 @@ All responses are JSON. Errors look like `{ "error": "code", "message": "Human m
 | `POST /api/admin/reports/:id/resolve` | `{action: dismiss\|warn\|remove_content\|suspend\|ban, note}` |
 | `GET /api/admin/users?q&status` · `POST /api/admin/users/:id/status` · `/role` | |
 | `GET /api/admin/media/review` · `POST /api/admin/media/:id` `{decision}` | |
+| `GET /api/admin/age-checks` · `GET /api/admin/age-checks/:id/image/:n` · `POST /api/admin/age-checks/:id` `{decision: approve\|reject, note}` | age-check review queue (every image view is audited) |
 | `GET /api/admin/audit` | |
 
 ## Not wired yet (next steps)
 
 - **Payments** (Stripe subscriptions → `users.plan`).
-- **A real age-assurance provider.** The webhook and checks table are ready. Add the provider SDK in the frontend and map its webhook to `{reference, status, method}`.
+- **Real-ID testing of the in-house age check** (see `verifier/README.md`) before launch.
 - **An image-safety provider** in `src/lib/media.ts → scanImage`. Without one, photos go live and rely on reports.
 - **Push notifications.** Notifications are stored and sent live; web push is next.
 - **Admin screens in the frontend.** The admin API is ready.
