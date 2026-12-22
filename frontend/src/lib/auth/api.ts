@@ -122,11 +122,42 @@ export async function resetPassword(_token: string, _password: string) {
 }
 
 /** POST /api/age-assurance/session → provider SDK → webhook. Only the result is stored. */
-export async function runAgeCheck(_method: "selfie" | "id"): Promise<"passed" | "failed" | "pending"> {
-  await wait(jitter(2600));
-  const s = readSession();
-  if (s) writeSession({ ...s, ageVerified: true });
-  return "passed";
+export type Pose = "left" | "right" | "center";
+export type AgeCheckResult = { status: "passed" | "review" | "failed"; message: string; retry: boolean };
+
+/** POST /api/age-check/challenge: a random order of head poses for the live check. */
+export async function startAgeCheck(): Promise<{ challengeId: string; poses: Pose[] }> {
+  if (DEMO_MODE) {
+    await wait(jitter(400));
+    const turns: Pose[] = Math.random() < 0.5 ? ["left", "right"] : ["right", "left"];
+    return { challengeId: "demo", poses: Math.random() < 0.5 ? ["center", ...turns] : [turns[0], "center", turns[1]] };
+  }
+  const res = await fetch("/api/age-check/challenge", { method: "POST", credentials: "include" });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new ApiError(data.message ?? "Couldn't start the check", res.status === 429 ? "rate_limited" : "unknown");
+  return data;
+}
+
+/**
+ * POST /api/age-check/submit (multipart): the ID photo plus one live frame per pose.
+ * Our own verifier reads the ID, checks the live frames and matches the faces; images are deleted after.
+ */
+export async function submitAgeCheck(challengeId: string, document: Blob, frames: Blob[]): Promise<AgeCheckResult> {
+  if (DEMO_MODE) {
+    await wait(jitter(3200));
+    const s = readSession();
+    if (s) writeSession({ ...s, ageVerified: true });
+    return { status: "passed", message: "You're verified.", retry: false };
+  }
+  const form = new FormData();
+  form.append("challengeId", challengeId);
+  form.append("document", document, "document.jpg");
+  frames.forEach((f, i) => form.append("frame", f, `frame${i}.jpg`));
+  const res = await fetch("/api/age-check/submit", { method: "POST", body: form, credentials: "include" });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new ApiError(data.message ?? "Something went wrong. Please try again.", res.status === 429 ? "rate_limited" : "unknown");
+  if (data.session) writeSession(data.session);
+  return { status: data.status, message: data.message, retry: data.retry };
 }
 
 /** POST /api/auth/logout */

@@ -2,39 +2,76 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AuthHeading } from "@/components/auth/AuthShell";
 import { DemoHint } from "@/components/auth/DemoHint";
 import { SubmitButton } from "@/components/auth/fields";
 import { ArrowLeft, ArrowRight, BadgeCheck, Camera, Check, EyeOff, IdCard, ImageLock, Lock, ShieldCheck, Sparkles } from "@/components/icons";
 import { Confetti } from "@/components/ui/Confetti";
-import { runAgeCheck } from "@/lib/auth/api";
+import { DEMO_MODE, startAgeCheck, submitAgeCheck, type Pose } from "@/lib/auth/api";
 
-type Stage = "intro" | "selfie" | "id" | "processing" | "passed";
+type Stage = "intro" | "id" | "live" | "processing" | "passed" | "review" | "failed";
 
+/**
+ * Our own age check (no third party):
+ *  1. photo of a passport or UK driving licence
+ *  2. live selfie: turn your head in a random order we choose
+ *  3. our verifier reads the date of birth, checks it matches your sign-up, and matches your face to the ID
+ */
 export function VerifyAge() {
   const [stage, setStage] = useState<Stage>("intro");
-  const [method, setMethod] = useState<"selfie" | "id">("selfie");
+  const [doc, setDoc] = useState<Blob | null>(null);
+  const [challenge, setChallenge] = useState<{ challengeId: string; poses: Pose[] } | null>(null);
+  const [message, setMessage] = useState("");
+  const [canRetry, setCanRetry] = useState(true);
 
-  const start = async (m: "selfie" | "id") => {
-    setMethod(m);
+  const beginLive = async (file: Blob) => {
+    setDoc(file);
+    try {
+      setChallenge(await startAgeCheck());
+      setStage("live");
+    } catch (e) {
+      setMessage(e instanceof Error ? e.message : "Couldn't start the check");
+      setCanRetry(true);
+      setStage("failed");
+    }
+  };
+
+  const submit = async (frames: Blob[]) => {
+    if (!doc || !challenge) return;
     setStage("processing");
-    const result = await runAgeCheck(m);
-    if (result === "passed") setStage("passed");
+    try {
+      const r = await submitAgeCheck(challenge.challengeId, doc, frames);
+      setMessage(r.message);
+      setCanRetry(r.retry);
+      setStage(r.status);
+    } catch (e) {
+      setMessage(e instanceof Error ? e.message : "Something went wrong. Please try again.");
+      setCanRetry(true);
+      setStage("failed");
+    }
+  };
+
+  const restart = () => {
+    setDoc(null);
+    setChallenge(null);
+    setStage("id");
   };
 
   return (
     <div key={stage} className="animate-step-in">
-      {stage === "intro" && <Intro method={method} setMethod={setMethod} onNext={() => setStage(method)} />}
-      {stage === "selfie" && <SelfieCheck onBack={() => setStage("intro")} onCaptured={() => start("selfie")} />}
-      {stage === "id" && <IdCheck onBack={() => setStage("intro")} onSubmit={() => start("id")} />}
-      {stage === "processing" && <Processing method={method} />}
+      {stage === "intro" && <Intro onNext={() => setStage("id")} />}
+      {stage === "id" && <IdCheck onBack={() => setStage("intro")} onSubmit={beginLive} />}
+      {stage === "live" && challenge && <LiveCheck poses={challenge.poses} onBack={restart} onDone={submit} />}
+      {stage === "processing" && <Processing />}
       {stage === "passed" && <Passed />}
+      {stage === "review" && <Review message={message} />}
+      {stage === "failed" && <Failed message={message} canRetry={canRetry} onRetry={restart} />}
     </div>
   );
 }
 
-function Intro({ method, setMethod, onNext }: { method: "selfie" | "id"; setMethod: (m: "selfie" | "id") => void; onNext: () => void }) {
+function Intro({ onNext }: { onNext: () => void }) {
   return (
     <div>
       <div className="relative mb-6 flex h-20 w-20 items-center justify-center">
@@ -46,51 +83,38 @@ function Intro({ method, setMethod, onNext }: { method: "selfie" | "id"; setMeth
       <AuthHeading
         eyebrow="Last step · Age check"
         title="Quick, private age check"
-        body="UK law expects real age checks for adult communities, and it keeps everyone here safer. It takes about 30 seconds."
+        body="UK law expects real age checks for adult communities, and it keeps everyone here safer. It takes about a minute."
       />
 
-      <div className="mt-8 space-y-3" role="radiogroup" aria-label="Verification method">
+      <ol className="mt-8 space-y-3">
         {(
           [
-            ["selfie", Camera, "Selfie age estimate", "No ID needed. A quick look at the camera.", "Recommended"],
-            ["id", IdCard, "Photo ID", "Passport, UK driving licence or national ID card.", null],
+            [IdCard, "Photo of your ID", "Passport or UK driving licence. We read your date of birth."],
+            [Camera, "Live selfie", "Turn your head when asked, so we know it's really you, right now."],
+            [BadgeCheck, "Done", "We match your face to your ID and you get your gold badge."],
           ] as const
-        ).map(([id, Icon, title, body, tag], i) => {
-          const on = method === id;
-          return (
-            <button
-              key={id}
-              type="button"
-              role="radio"
-              aria-checked={on}
-              onClick={() => setMethod(id)}
-              style={{ animationDelay: `${150 + i * 100}ms` }}
-              className={`flex w-full animate-fade-up items-center gap-4 rounded-3xl border p-4 text-left transition-all duration-300 ${
-                on ? "border-gold-300/70 bg-gold-300/10 shadow-[0_20px_50px_-25px_rgba(252,180,12,0.8)]" : "border-white/10 bg-plum-950/40 hover:border-white/25"
-              }`}
-            >
-              <span className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl transition-colors ${on ? "bg-gold-300 text-plum-950" : "bg-plum-800 text-cream-300"}`}>
-                <Icon size={24} />
-              </span>
-              <span className="flex-1">
-                <span className="flex flex-wrap items-center gap-2 font-semibold text-cream-50">
-                  {title}
-                  {tag && <span className="rounded-full bg-royal-400/25 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-royal-200">{tag}</span>}
-                </span>
-                <span className="mt-0.5 block text-sm text-cream-300">{body}</span>
-              </span>
-              <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border transition-all ${on ? "border-gold-300 bg-gold-300 text-plum-950" : "border-white/20"}`}>
-                {on && <Check size={14} />}
-              </span>
-            </button>
-          );
-        })}
-      </div>
+        ).map(([Icon, title, body], i) => (
+          <li
+            key={title}
+            style={{ animationDelay: `${150 + i * 100}ms` }}
+            className="flex animate-fade-up items-center gap-4 rounded-3xl border border-white/10 bg-plum-950/40 p-4"
+          >
+            <span className="relative flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-plum-800 text-gold-300">
+              <Icon size={24} />
+              <span className="bg-gradient-gold absolute -right-1.5 -top-1.5 flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-bold text-plum-950">{i + 1}</span>
+            </span>
+            <span className="flex-1">
+              <span className="block font-semibold text-cream-50">{title}</span>
+              <span className="mt-0.5 block text-sm text-cream-300">{body}</span>
+            </span>
+          </li>
+        ))}
+      </ol>
 
       <ul className="mt-7 space-y-3 rounded-3xl border border-white/[0.07] bg-plum-950/40 p-5">
         {[
-          [Lock, "Handled by a certified UK age-assurance partner, not stored by Sorevya."],
-          [EyeOff, "Your image is deleted straight after the check. We only keep pass or fail."],
+          [Lock, "Checked by Sorevya's own system on UK servers. Nothing is shared with other companies."],
+          [EyeOff, "Your photos are deleted straight after the check. We only keep pass or fail."],
           [ImageLock, "Unlocks private photo sharing and your verified badge."],
         ].map(([Icon, text], i) => {
           const I = Icon as typeof Lock;
@@ -105,7 +129,7 @@ function Intro({ method, setMethod, onNext }: { method: "selfie" | "id"; setMeth
 
       <div className="mt-8">
         <SubmitButton type="button" onClick={onNext}>
-          Start {method === "selfie" ? "selfie check" : "ID check"} <ArrowRight size={18} />
+          Start <ArrowRight size={18} />
         </SubmitButton>
       </div>
       <Link href="/app" className="mt-5 block text-center text-sm font-semibold text-cream-300 hover:text-gold-200">
@@ -115,21 +139,27 @@ function Intro({ method, setMethod, onNext }: { method: "selfie" | "id"; setMeth
   );
 }
 
-const tips = ["Centre your face in the oval", "Find good, even lighting", "Remove sunglasses or hats", "Hold still…"];
+const poseCopy: Record<Pose, { title: string; arrow: string }> = {
+  left: { title: "Slowly turn your head to your left", arrow: "←" },
+  right: { title: "Slowly turn your head to your right", arrow: "→" },
+  center: { title: "Look straight at the camera", arrow: "•" },
+};
 
-function SelfieCheck({ onBack, onCaptured }: { onBack: () => void; onCaptured: () => void }) {
+/** Live check: shows each pose, waits for the turn, grabs one frame per pose (raw, not mirrored). */
+function LiveCheck({ poses, onBack, onDone }: { poses: Pose[]; onBack: () => void; onDone: (frames: Blob[]) => void }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const framesRef = useRef<Blob[]>([]);
   const [cam, setCam] = useState<"asking" | "on" | "unavailable">("asking");
-  const [count, setCount] = useState<number | null>(null);
-  const [tip, setTip] = useState(0);
+  const [step, setStep] = useState(-1); // -1 = not started
+  const [snap, setSnap] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
       try {
         if (!navigator.mediaDevices?.getUserMedia) throw new Error("no camera api");
-        const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 720 } }, audio: false });
+        const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 960 } }, audio: false });
         if (cancelled) return stream.getTracks().forEach((t) => t.stop());
         streamRef.current = stream;
         if (videoRef.current) videoRef.current.srcObject = stream;
@@ -138,35 +168,50 @@ function SelfieCheck({ onBack, onCaptured }: { onBack: () => void; onCaptured: (
         if (!cancelled) setCam("unavailable");
       }
     })();
-    const id = setInterval(() => setTip((t) => (t + 1) % (tips.length - 1)), 2600);
     return () => {
       cancelled = true;
-      clearInterval(id);
       streamRef.current?.getTracks().forEach((t) => t.stop());
     };
   }, []);
 
+  const grab = useCallback(async (): Promise<Blob> => {
+    const v = videoRef.current;
+    const canvas = document.createElement("canvas");
+    canvas.width = v?.videoWidth || 640;
+    canvas.height = v?.videoHeight || 480;
+    const ctx = canvas.getContext("2d");
+    if (v && ctx && cam === "on") ctx.drawImage(v, 0, 0, canvas.width, canvas.height);
+    return new Promise((resolve) => canvas.toBlob((b) => resolve(b ?? new Blob()), "image/jpeg", 0.9));
+  }, [cam]);
+
+  // Each pose: show the prompt, give ~2.2 s to turn, then capture.
   useEffect(() => {
-    if (count === null) return;
-    if (count === 0) {
-      // In production the provider's SDK captures and uploads the frame.
+    if (step < 0) return;
+    if (step >= poses.length) {
       streamRef.current?.getTracks().forEach((t) => t.stop());
-      onCaptured();
+      onDone(framesRef.current);
       return;
     }
-    const id = setTimeout(() => setCount((c) => (c ?? 1) - 1), 900);
+    const id = setTimeout(async () => {
+      framesRef.current.push(await grab());
+      setSnap((n) => n + 1);
+      setStep((s) => s + 1);
+    }, 2200);
     return () => clearTimeout(id);
-  }, [count, onCaptured]);
+  }, [step, poses.length, grab, onDone]);
+
+  const pose = step >= 0 && step < poses.length ? poses[step] : null;
 
   return (
     <div>
       <button type="button" onClick={onBack} className="group mb-6 inline-flex items-center gap-2 text-sm font-semibold text-cream-300 hover:text-gold-200">
-        <ArrowLeft size={16} className="transition-transform group-hover:-translate-x-1" /> Choose another way
+        <ArrowLeft size={16} className="transition-transform group-hover:-translate-x-1" /> Retake ID photo
       </button>
-      <AuthHeading title="Look at the camera" body="We'll take one quick snapshot when you're ready." />
+      <AuthHeading title="Live check" body="Fit your face in the oval and follow the prompts. It takes about 7 seconds." />
 
       <div className="relative mx-auto mt-7 aspect-[3/4] w-full max-w-[19rem] overflow-hidden rounded-[2.5rem] border border-white/10 bg-plum-950 shadow-[0_30px_80px_-30px_rgba(156,12,180,0.7)]">
         {cam === "on" ? (
+          // Mirrored for the user (like a mirror); frames are captured un-mirrored.
           <video ref={videoRef} autoPlay playsInline muted className="h-full w-full scale-x-[-1] object-cover" />
         ) : (
           <div className="flex h-full w-full flex-col items-center justify-center bg-gradient-to-b from-plum-800 to-plum-950 p-6 text-center">
@@ -177,7 +222,6 @@ function SelfieCheck({ onBack, onCaptured }: { onBack: () => void; onCaptured: (
             <p className="mt-3 text-xs text-cream-500">{cam === "asking" ? "Waiting for camera permission…" : "Camera isn't available on this device."}</p>
           </div>
         )}
-        {/* Oval guide */}
         <svg viewBox="0 0 300 400" className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden="true">
           <defs>
             <mask id="oval-cut">
@@ -190,53 +234,52 @@ function SelfieCheck({ onBack, onCaptured }: { onBack: () => void; onCaptured: (
             </linearGradient>
           </defs>
           <rect width="300" height="400" fill="rgba(11,3,16,0.62)" mask="url(#oval-cut)" />
-          <ellipse
-            cx="150"
-            cy="185"
-            rx="98"
-            ry="128"
-            fill="none"
-            stroke="url(#oval-stroke)"
-            strokeWidth="3"
-            strokeDasharray={count !== null ? "0" : "10 8"}
-            className={count !== null ? "" : "animate-[spin_20s_linear_infinite] [transform-box:fill-box] [transform-origin:center]"}
-          />
+          <ellipse cx="150" cy="185" rx="98" ry="128" fill="none" stroke="url(#oval-stroke)" strokeWidth="3" strokeDasharray={pose ? "0" : "10 8"} />
         </svg>
-        {/* Scan line */}
-        <div className="pointer-events-none absolute inset-x-[17%] top-1/2 h-0.5 animate-scan bg-gradient-to-r from-transparent via-gold-300 to-transparent shadow-[0_0_20px_4px_rgba(252,204,12,0.6)]" />
-        {/* Countdown */}
-        {count !== null && count > 0 && (
-          <span key={count} className="absolute inset-0 flex animate-pop items-center justify-center font-display text-8xl font-bold text-cream-50 drop-shadow-[0_0_30px_rgba(252,204,12,0.8)]">
-            {count}
-          </span>
+
+        {pose && (
+          <div key={step} className="absolute inset-0 flex animate-pop flex-col items-center justify-center">
+            <span
+              className={`font-display text-7xl font-bold text-gold-200 drop-shadow-[0_0_30px_rgba(252,204,12,0.8)] ${
+                pose === "left" ? "animate-[nudge-left_1s_ease-in-out_infinite]" : pose === "right" ? "animate-[nudge-right_1s_ease-in-out_infinite]" : ""
+              }`}
+            >
+              {poseCopy[pose].arrow}
+            </span>
+          </div>
         )}
-        <p key={tip} className="absolute inset-x-0 bottom-5 animate-fade-up text-center text-sm font-semibold text-cream-50 drop-shadow">
-          {count !== null ? tips[tips.length - 1] : tips[tip]}
-        </p>
+        {snap > 0 && <span key={snap} aria-hidden="true" className="pointer-events-none absolute inset-0 animate-[flash_0.35s_ease-out_both] bg-white" />}
+
+        <div className="absolute inset-x-0 bottom-4 flex justify-center gap-1.5">
+          {poses.map((_, i) => (
+            <span key={i} className={`h-1.5 w-8 rounded-full transition-colors ${i < step ? "bg-emerald-400" : i === step ? "bg-gold-300" : "bg-white/20"}`} />
+          ))}
+        </div>
       </div>
 
-      <div className="mt-8">
-        <SubmitButton type="button" onClick={() => setCount(3)} disabled={count !== null || cam === "asking"}>
-          <Camera size={18} /> {cam === "unavailable" ? "Continue (demo without camera)" : "I'm ready"}
+      <p aria-live="assertive" className="mt-5 min-h-[1.5rem] text-center font-semibold text-cream-50">
+        {pose ? poseCopy[pose].title : step >= poses.length ? "Got it!" : "Ready when you are"}
+      </p>
+
+      <div className="mt-5">
+        <SubmitButton type="button" onClick={() => setStep(0)} disabled={step >= 0 || cam === "asking" || (cam === "unavailable" && !DEMO_MODE)}>
+          <Camera size={18} /> {cam === "unavailable" ? (DEMO_MODE ? "Continue (demo without camera)" : "Camera needed") : "Start live check"}
         </SubmitButton>
       </div>
-      {cam === "unavailable" && (
-        <button type="button" onClick={onBack} className="mt-4 w-full text-center text-sm font-semibold text-gold-300 hover:text-gold-200">
-          Use photo ID instead
-        </button>
-      )}
       <p className="mt-5 flex items-center justify-center gap-2 text-xs text-cream-500">
-        <Lock size={13} /> Nothing is recorded. The snapshot is deleted after the check.
+        <Lock size={13} /> Only {poses.length} still frames are taken, and they&apos;re deleted after the check.
       </p>
     </div>
   );
 }
 
-const docs = ["Passport", "UK driving licence", "National ID card"];
+const docs = ["Passport", "UK driving licence"];
 
-function IdCheck({ onBack, onSubmit }: { onBack: () => void; onSubmit: () => void }) {
+function IdCheck({ onBack, onSubmit }: { onBack: () => void; onSubmit: (file: Blob) => void }) {
   const [doc, setDoc] = useState(docs[0]);
+  const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
 
   useEffect(() => () => {
     if (preview) URL.revokeObjectURL(preview);
@@ -245,9 +288,13 @@ function IdCheck({ onBack, onSubmit }: { onBack: () => void; onSubmit: () => voi
   return (
     <div>
       <button type="button" onClick={onBack} className="group mb-6 inline-flex items-center gap-2 text-sm font-semibold text-cream-300 hover:text-gold-200">
-        <ArrowLeft size={16} className="transition-transform group-hover:-translate-x-1" /> Choose another way
+        <ArrowLeft size={16} className="transition-transform group-hover:-translate-x-1" /> Back
       </button>
-      <AuthHeading title="Photo ID check" body="Take a clear photo of the page or card with your photo and date of birth." />
+      <AuthHeading
+        eyebrow="Step 1 of 2"
+        title="Photo of your ID"
+        body={doc === "Passport" ? "Open your passport at the photo page. Make sure the two lines of code at the bottom are sharp." : "Photograph the front of your licence, with your photo and date of birth."}
+      />
 
       <div className="mt-7 flex flex-wrap gap-2" role="radiogroup" aria-label="Document type">
         {docs.map((d) => (
@@ -274,10 +321,9 @@ function IdCheck({ onBack, onSubmit }: { onBack: () => void; onSubmit: () => voi
               <IdCard size={28} />
             </span>
             <span className="mt-3 font-semibold text-cream-50">Take or upload a photo</span>
-            <span className="mt-1 text-xs text-cream-500">{doc} · JPG or PNG</span>
+            <span className="mt-1 text-xs text-cream-500">{doc} · flat, in good light, all 4 corners showing</span>
           </>
         )}
-        {/* Corner guides */}
         {["left-3 top-3 border-l-2 border-t-2", "right-3 top-3 border-r-2 border-t-2", "bottom-3 left-3 border-b-2 border-l-2", "bottom-3 right-3 border-b-2 border-r-2"].map((c) => (
           <span key={c} aria-hidden="true" className={`absolute h-6 w-6 rounded-sm border-gold-300 ${c}`} />
         ))}
@@ -288,30 +334,48 @@ function IdCheck({ onBack, onSubmit }: { onBack: () => void; onSubmit: () => voi
           className="sr-only"
           onChange={(e) => {
             const f = e.target.files?.[0];
-            if (f) setPreview(URL.createObjectURL(f));
+            if (!f) return;
+            setFile(f);
+            setPreview(URL.createObjectURL(f));
           }}
         />
       </label>
 
-      <div className="mt-8">
-        <SubmitButton type="button" onClick={onSubmit} disabled={!preview}>
-          Check my ID <ArrowRight size={18} />
+      <ul className="mt-4 grid grid-cols-3 gap-2 text-center text-[11px] text-cream-500">
+        <li className="rounded-xl bg-plum-950/40 px-2 py-2">No glare</li>
+        <li className="rounded-xl bg-plum-950/40 px-2 py-2">Not cropped</li>
+        <li className="rounded-xl bg-plum-950/40 px-2 py-2">In focus</li>
+      </ul>
+
+      <div className="mt-7">
+        <SubmitButton
+          type="button"
+          state={busy ? "loading" : "idle"}
+          disabled={!file}
+          onClick={async () => {
+            if (!file) return;
+            setBusy(true);
+            await onSubmit(file);
+            setBusy(false);
+          }}
+        >
+          Next: live check <ArrowRight size={18} />
         </SubmitButton>
       </div>
       <p className="mt-5 flex items-center justify-center gap-2 text-xs text-cream-500">
-        <Lock size={13} /> Sent securely to our verification partner, then deleted.
+        <Lock size={13} /> Sent securely to Sorevya, checked, then deleted.
       </p>
       <DemoHint>the photo never leaves your device here. Pick any image to continue.</DemoHint>
     </div>
   );
 }
 
-function Processing({ method }: { method: "selfie" | "id" }) {
-  const steps = ["Sending securely to our partner", method === "selfie" ? "Estimating your age" : "Reading your document", "Deleting your image"];
+function Processing() {
+  const steps = ["Reading your date of birth", "Checking it's really you", "Matching your face to your ID", "Deleting your photos"];
   const [done, setDone] = useState(0);
 
   useEffect(() => {
-    const id = setInterval(() => setDone((d) => Math.min(d + 1, steps.length)), 850);
+    const id = setInterval(() => setDone((d) => Math.min(d + 1, steps.length - 1)), 900);
     return () => clearInterval(id);
   }, [steps.length]);
 
@@ -394,6 +458,45 @@ function Passed() {
           Continue to Sorevya <ArrowRight size={18} />
         </SubmitButton>
       </div>
+    </div>
+  );
+}
+
+function Review({ message }: { message: string }) {
+  return (
+    <div className="text-center">
+      <span className="bg-gradient-gold mx-auto flex h-20 w-20 animate-pop items-center justify-center rounded-3xl text-plum-950">
+        <ShieldCheck size={38} />
+      </span>
+      <AuthHeading title="Almost there" body={message} />
+      <p className="mt-4 text-sm text-cream-500">You can look around while you wait. Messaging and private photos unlock once you&apos;re verified.</p>
+      <div className="mt-8">
+        <Link href="/app" className="bg-gradient-gold flex h-12 items-center justify-center gap-2 rounded-full font-bold text-plum-950">
+          Go to Sorevya <ArrowRight size={18} />
+        </Link>
+      </div>
+    </div>
+  );
+}
+
+function Failed({ message, canRetry, onRetry }: { message: string; canRetry: boolean; onRetry: () => void }) {
+  return (
+    <div className="text-center">
+      <span className="mx-auto flex h-20 w-20 animate-pop items-center justify-center rounded-3xl bg-heart-500/15 text-heart-400">
+        <EyeOff size={36} />
+      </span>
+      <AuthHeading title={canRetry ? "Let's try that again" : "We couldn't verify you"} body={message} />
+      {canRetry ? (
+        <div className="mt-8">
+          <SubmitButton type="button" onClick={onRetry}>
+            Try again <ArrowRight size={18} />
+          </SubmitButton>
+        </div>
+      ) : (
+        <Link href="/safety" className="mt-8 inline-block text-sm font-semibold text-gold-300 hover:text-gold-200">
+          Contact support
+        </Link>
+      )}
     </div>
   );
 }
