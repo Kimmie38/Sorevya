@@ -43,6 +43,9 @@ const schema = z.object({
   ANTHROPIC_API_KEY: z.string().optional(),
   ANTHROPIC_MODEL: z.string().default("claude-haiku-5-5"),
   AI_DAILY_FREE: z.coerce.number().default(3),
+
+  /** How long the admin console keeps activity before it is deleted (default: 2 years, so a year can be compared with the one before) */
+  ACTIVITY_DAYS: z.coerce.number().int().min(30).default(740),
 });
 
 const parsed = schema.safeParse(process.env);

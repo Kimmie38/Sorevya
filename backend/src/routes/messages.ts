@@ -1,6 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { exec, many, one, type Db, pool } from "../db.js";
+import { track } from "../lib/activity.js";
 import { forbidden, notFound, parse, uuid } from "../lib/http.js";
 import { MEMBER_COLS, MEMBER_FROM, type MemberCard } from "../lib/members.js";
 import { notify } from "../lib/notify.js";
@@ -82,6 +83,7 @@ export async function messageRoutes(app: FastifyInstance) {
     );
     emit(other, { type: "message", matchId: id, message });
     emit(me.id, { type: "message", matchId: id, message });
+    track(req, "messages.sent");
     if (!isConnected(other)) await notify(other, "message", `New message from ${me.displayName}`, me.id, id);
     return reply.status(201).send({ message });
   });

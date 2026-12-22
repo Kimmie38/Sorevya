@@ -133,6 +133,8 @@ All responses are JSON. Errors look like `{ "error": "code", "message": "Human m
 
 **Admin** (moderator = reports & review, admin = everything)
 
+Staff accounts are separate from member accounts: they're refused by the member routes (`403 staff_account`), hidden from discovery and matching, and left out of member numbers. Changing someone's role signs them out. Staff sign-ins go to the audit log, member sign-ins to the activity feed.
+
 | | |
 |---|---|
 | `GET /api/admin/stats` | |
@@ -142,7 +144,12 @@ All responses are JSON. Errors look like `{ "error": "code", "message": "Human m
 | `GET /api/admin/users?q&status` · `POST /api/admin/users/:id/status` · `/role` | |
 | `GET /api/admin/media/review` · `POST /api/admin/media/:id` `{decision}` | |
 | `GET /api/admin/age-checks` · `GET /api/admin/age-checks/:id/image/:n` · `POST /api/admin/age-checks/:id` `{decision: approve\|reject, note}` | age-check review queue (every image view is audited) |
-| `GET /api/admin/audit` | |
+| `GET /api/admin/audit` | What staff did |
+| `GET /api/admin/analytics?days=7\|30\|90\|365` | Totals and chart series (moderator or admin) |
+| `GET /api/admin/audience` | Who the members are, and weekly retention (moderator or admin) |
+| `GET /api/admin/activity?area&kind&userId&before&after` | Everything that happened, newest first (admin only). Opening one member's history is written to the audit log. |
+
+**Activity tracking.** Routes call `track(req, "area.what_happened")` and it is saved to `activity_events` once the request has finished. Message text, photos, IP addresses and who someone liked or messaged are never stored, and deleting an account removes the member from its events. Events are kept for `ACTIVITY_DAYS` (default 740). To track something new, add its kind to `KINDS` in `src/lib/activity.ts`, call `track()` in the route, and add its wording to `frontend/src/lib/admin/events.ts`.
 
 ## Not wired yet (next steps)
 
@@ -150,5 +157,4 @@ All responses are JSON. Errors look like `{ "error": "code", "message": "Human m
 - **Real-ID testing of the in-house age check** (see `verifier/README.md`) before launch.
 - **An image-safety provider** in `src/lib/media.ts → scanImage`. Without one, photos go live and rely on reports.
 - **Push notifications.** Notifications are stored and sent live; web push is next.
-- **Admin screens in the frontend.** The admin API is ready.
 - **Switching the frontend from mocks to this API.** Each mock function in `frontend/src/lib` maps to an endpoint above.

@@ -1,6 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { exec, many, one, tx, type Db } from "../db.js";
+import { track } from "../lib/activity.js";
 import { badRequest, parse, uuid } from "../lib/http.js";
 import { emit } from "../lib/realtime.js";
 import { requireUser } from "../plugins/auth.js";
@@ -33,6 +34,7 @@ export async function safetyRoutes(app: FastifyInstance) {
     const id = uuid((req.params as { id: string }).id);
     if (id === me.id) throw badRequest("self", "You can't block yourself");
     await tx((db) => blockUser(db, me.id, id));
+    track(req, "safety.blocked");
     emit(id, { type: "photo_grant", ownerId: me.id, status: "revoked" });
     return { ok: true };
   });
@@ -41,6 +43,7 @@ export async function safetyRoutes(app: FastifyInstance) {
     const me = requireUser(req);
     const id = uuid((req.params as { id: string }).id);
     await exec(`DELETE FROM blocks WHERE blocker_id = $1 AND blocked_id = $2`, [me.id, id]);
+    track(req, "safety.unblocked");
     return { ok: true };
   });
 
@@ -79,6 +82,8 @@ export async function safetyRoutes(app: FastifyInstance) {
       if (b.alsoBlock) await blockUser(db, me.id, b.userId);
       return r!;
     });
+    track(req, "safety.reported", { reason: b.reason, urgent: URGENT.has(b.reason) });
+    if (b.alsoBlock) track(req, "safety.blocked");
     return reply.status(201).send({ id: report.id, urgent: URGENT.has(b.reason) });
   });
 

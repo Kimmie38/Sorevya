@@ -8,7 +8,9 @@ import { DemoHint } from "@/components/auth/DemoHint";
 import { SubmitButton } from "@/components/auth/fields";
 import { ArrowLeft, ArrowRight, BadgeCheck, Camera, Check, EyeOff, IdCard, ImageLock, Lock, ShieldCheck, Sparkles } from "@/components/icons";
 import { Confetti } from "@/components/ui/Confetti";
-import { DEMO_MODE, startAgeCheck, submitAgeCheck, type Pose } from "@/lib/auth/api";
+import { ageCheckInReview, DEMO_MODE, startAgeCheck, submitAgeCheck, type Pose } from "@/lib/auth/api";
+
+const IN_REVIEW = "A member of our safety team is checking your ID, usually within a few hours. We'll email you.";
 
 type Stage = "intro" | "id" | "live" | "processing" | "passed" | "review" | "failed";
 
@@ -25,10 +27,24 @@ export function VerifyAge() {
   const [message, setMessage] = useState("");
   const [canRetry, setCanRetry] = useState(true);
 
+  // Coming back while an earlier check is still with the safety team: say so instead of asking for the ID again.
+  useEffect(() => {
+    ageCheckInReview().then((waiting) => {
+      if (!waiting) return;
+      setMessage(IN_REVIEW);
+      setStage("review");
+    });
+  }, []);
+
   const beginLive = async (file: Blob) => {
     setDoc(file);
     try {
-      setChallenge(await startAgeCheck());
+      const c = await startAgeCheck();
+      if (c.status !== "ready") {
+        setMessage(IN_REVIEW);
+        return setStage(c.status);
+      }
+      setChallenge(c);
       setStage("live");
     } catch (e) {
       setMessage(e instanceof Error ? e.message : "Couldn't start the check");

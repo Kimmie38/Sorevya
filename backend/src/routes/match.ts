@@ -1,6 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { exec, many, one, tx } from "../db.js";
+import { track } from "../lib/activity.js";
 import { notFound, parse, uuid } from "../lib/http.js";
 import { MEMBER_COLS, MEMBER_FROM, MEMBER_VISIBLE, type MemberCard } from "../lib/members.js";
 import { notify } from "../lib/notify.js";
@@ -70,7 +71,9 @@ export async function matchRoutes(app: FastifyInstance) {
       return { matched: true as const, matchId: m!.id };
     });
 
+    track(req, decision === "like" ? "matching.like" : "matching.pass");
     if (result.matched) {
+      track(req, "matching.match");
       const [forThem, forMe] = await Promise.all([
         one(`SELECT ${MEMBER_COLS} ${MEMBER_FROM} WHERE u.id = $2`, [id, me.id]),
         one(`SELECT ${MEMBER_COLS} ${MEMBER_FROM} WHERE u.id = $2`, [me.id, id]),
@@ -119,6 +122,7 @@ export async function matchRoutes(app: FastifyInstance) {
       await exec(`UPDATE swipes SET decision = 'pass' WHERE from_id = $1 AND to_id = $2`, [me.id, m.other], db);
       return m.other;
     });
+    track(req, "matching.unmatch");
     emit(other, { type: "photo_grant", ownerId: me.id, status: "revoked" });
     return { ok: true };
   });

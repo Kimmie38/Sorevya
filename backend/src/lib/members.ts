@@ -12,6 +12,7 @@ export const MEMBER_FROM = `
 /** Who the viewer may see at all. */
 export const MEMBER_VISIBLE = `
   u.status = 'active'
+  AND u.role = 'member'
   AND u.email_verified_at IS NOT NULL
   AND u.age_verified_at IS NOT NULL
   AND u.id <> $1

@@ -13,6 +13,7 @@ export type Stats = {
   matchesThisWeek: number;
   momentsToday: number;
   photosToReview: number;
+  ageChecksToReview: number;
 };
 export type Report = {
   id: string;
@@ -68,7 +69,7 @@ export type AuditEntry = { id: number; action: string; targetId: string | null; 
 // ---------------------------------------------------------------- demo data
 const ago = (h: number) => new Date(Date.now() - h * 3600_000).toISOString();
 const demo = {
-  stats: { members: 1284, verified: 1127, newThisWeek: 96, activeToday: 412, openReports: 3, urgentReports: 1, matchesThisWeek: 538, momentsToday: 74, photosToReview: 2 } as Stats,
+  stats: { members: 1284, verified: 1127, newThisWeek: 96, activeToday: 412, openReports: 3, urgentReports: 1, matchesThisWeek: 538, momentsToday: 74, photosToReview: 0, ageChecksToReview: 2 } as Stats,
   signups: [
     { country: "GB", n: 412 },
     { country: "IE", n: 9 },

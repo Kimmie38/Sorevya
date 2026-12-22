@@ -1,4 +1,6 @@
+import type { FastifyRequest } from "fastify";
 import type { ZodType, ZodTypeDef } from "zod";
+import { config } from "../config.js";
 
 /** Throw to send a JSON error: { error: code, message } with the given status. */
 export class HttpError extends Error {
@@ -26,6 +28,9 @@ export function parse<T>(schema: ZodType<T, ZodTypeDef, unknown>, data: unknown)
   }
   return r.data;
 }
+
+/** The visitor's address. Behind Cloudflare it is in CF-Connecting-IP (X-Forwarded-For can be spoofed). */
+export const clientIp = (req: FastifyRequest) => (config.TRUST_CLOUDFLARE && String(req.headers["cf-connecting-ip"] ?? "")) || req.ip;
 
 /** UUID check for route params (avoids 500s on bad ids). */
 export function uuid(id: unknown): string {

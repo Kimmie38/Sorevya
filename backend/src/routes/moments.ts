@@ -1,6 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { exec, many, one } from "../db.js";
+import { track } from "../lib/activity.js";
 import { badRequest, notFound, parse, uuid } from "../lib/http.js";
 import { deleteFile } from "../lib/media.js";
 import { MEMBER_COLS, MEMBER_FROM, MEMBER_VISIBLE, MOMENT_COLS, MOMENT_VISIBLE, type MemberCard } from "../lib/members.js";
@@ -91,6 +92,7 @@ export async function momentRoutes(app: FastifyInstance) {
       f.caption,
       audience,
     ]);
+    track(req, "moments.posted", { audience });
     const [moment] = await hydrate(me.id, [await visibleMoment(me.id, row!.id)]);
     return reply.status(201).send({ moment });
   });
@@ -117,6 +119,7 @@ export async function momentRoutes(app: FastifyInstance) {
     );
     if (!row) throw notFound();
     await deleteFile(row.storage_key);
+    track(req, "moments.removed");
     return { ok: true };
   });
 
@@ -126,6 +129,7 @@ export async function momentRoutes(app: FastifyInstance) {
     const id = uuid((req.params as { id: string }).id);
     const m = await visibleMoment(me.id, id);
     const added = await exec(`INSERT INTO moment_likes (moment_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`, [id, me.id]);
+    if (added) track(req, "moments.liked");
     if (added && m.authorId !== me.id) await notify(m.authorId, "moment_like", `${me.displayName} liked your moment`, me.id, id);
     return { liked: true, likes: m.likes + added };
   });
@@ -162,6 +166,7 @@ export async function momentRoutes(app: FastifyInstance) {
        SELECT ${COMMENT_COLS} FROM c JOIN users u ON u.id = c.author_id`,
       [id, me.id, body],
     );
+    track(req, "moments.commented");
     if (m.authorId !== me.id) await notify(m.authorId, "moment_comment", `${me.displayName} commented: ${body.slice(0, 60)}`, me.id, id);
     return reply.status(201).send({ comment });
   });

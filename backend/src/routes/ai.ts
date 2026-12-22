@@ -1,7 +1,8 @@
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { config } from "../config.js";
 import { one } from "../db.js";
+import { track } from "../lib/activity.js";
 import * as ai from "../lib/ai.js";
 import { HttpError, notFound, parse } from "../lib/http.js";
 import { MEMBER_FROM, MEMBER_VISIBLE } from "../lib/members.js";
@@ -18,7 +19,7 @@ async function remaining(u: SessionUser) {
 }
 
 /** Take one credit atomically (free plan). Throws 402 when none left. */
-async function spend(u: SessionUser) {
+async function spend(req: FastifyRequest, u: SessionUser) {
   if (u.plan === "premium") return null;
   const row = await one<{ used: number }>(
     `INSERT INTO ai_usage (user_id, day, used) VALUES ($1, $2, 1)
@@ -26,7 +27,10 @@ async function spend(u: SessionUser) {
      RETURNING used`,
     [u.id, today(), config.AI_DAILY_FREE],
   );
-  if (!row) throw new HttpError(402, "no_credits", "You've used today's free suggestions. They reset at midnight, or go Premium for unlimited.");
+  if (!row) {
+    track(req, "ai.limit_reached");
+    throw new HttpError(402, "no_credits", "You've used today's free suggestions. They reset at midnight, or go Premium for unlimited.");
+  }
   return config.AI_DAILY_FREE - row.used;
 }
 
@@ -46,7 +50,8 @@ export async function aiRoutes(app: FastifyInstance) {
       [u.id, b.memberId],
     );
     if (!m) throw notFound();
-    const left = await spend(u);
+    const left = await spend(req, u);
+    track(req, "ai.openers");
     return { openers: await ai.openers(m, b.tone), remaining: left };
   });
 
@@ -65,21 +70,24 @@ export async function aiRoutes(app: FastifyInstance) {
       text = last?.body ?? text;
     }
     if (!text) throw new HttpError(400, "nothing_to_reply", "There's no message to reply to yet.");
-    const left = await spend(u);
+    const left = await spend(req, u);
+    track(req, "ai.reply");
     return { replies: await ai.replies(text, b.tone), remaining: left };
   });
 
   app.post("/api/ai/bio", limit, async (req) => {
     const u = requireMember(req);
     const b = parse(z.object({ keywords: z.array(z.string().trim().min(1).max(40)).max(8).default([]), tone }), req.body);
-    const left = await spend(u);
+    const left = await spend(req, u);
+    track(req, "ai.bio");
     return { bio: await ai.bio(b.keywords, b.tone), remaining: left };
   });
 
   app.post("/api/ai/coach", limit, async (req) => {
     const u = requireMember(req);
     const b = parse(z.object({ text: z.string().trim().min(1).max(1000) }), req.body);
-    const left = await spend(u);
+    const left = await spend(req, u);
+    track(req, "ai.coach");
     return { ...(await ai.coach(b.text)), remaining: left };
   });
 }

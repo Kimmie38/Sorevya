@@ -1,34 +1,19 @@
 "use client";
 
-import Link from "next/link";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useState } from "react";
 import { DEMO, timeAgo } from "@/lib/api/client";
 import * as A from "@/lib/admin/api";
-import { useSession } from "@/lib/auth/useSession";
-import { AlertTriangle, ArrowLeft, BadgeCheck, Ban, Check, Flag, Globe, IdCard, RefreshCw, ShieldCheck, Users, X } from "../icons";
+import { REPORT_REASONS } from "@/lib/admin/events";
+import { adminPath, type SectionId } from "@/lib/admin/sections";
+import { AlertTriangle, BadgeCheck, Ban, Check, Flag, Globe, IdCard, RefreshCw, Users, X } from "../icons";
 import { Modal } from "../ui/Modal";
 import { useToast } from "../ui/Toast";
-
-type Tab = "overview" | "reports" | "age" | "members" | "countries" | "activity";
-
-const TABS: { id: Tab; label: string; admin?: boolean }[] = [
-  { id: "overview", label: "Overview" },
-  { id: "reports", label: "Reports" },
-  { id: "age", label: "Age checks" },
-  { id: "members", label: "Members" },
-  { id: "countries", label: "Countries", admin: true },
-  { id: "activity", label: "Activity log", admin: true },
-];
-
-const REASONS: Record<string, string> = {
-  fake: "Fake profile or scam",
-  under_18: "Under 18",
-  harassment: "Harassment or hate",
-  explicit_public: "Explicit image on public profile",
-  image_abuse: "Shared my image without consent",
-  spam: "Spam or selling",
-  other: "Something else",
-};
+import { ActivityFeed } from "./ActivityFeed";
+import { useAdmin } from "./AdminShell";
+import { AnalyticsTab, type View } from "./Analytics";
+import { Overview } from "./Overview";
+import { Empty, Loading, Panel, useLoad } from "./ui";
 
 const CHECK_REASONS: Record<string, string> = {
   face_mismatch: "Face doesn't clearly match the ID photo",
@@ -39,169 +24,32 @@ const CHECK_REASONS: Record<string, string> = {
   engine_unavailable: "Face matching was offline",
 };
 
-/** Safety & admin console (moderators: reports, age checks, members; admins: also countries + activity). */
-export function AdminConsole() {
-  const session = useSession();
-  const [tab, setTab] = useState<Tab>("overview");
-  const role = session?.role ?? (DEMO ? "admin" : "member");
-
-  if (session === undefined) return null;
-  if (role !== "admin" && role !== "moderator") {
-    return (
-      <div className="mx-auto max-w-md py-20 text-center">
-        <ShieldCheck size={40} className="mx-auto text-gold-300" />
-        <h1 className="mt-4 font-display text-2xl font-semibold text-cream-50">Staff only</h1>
-        <p className="mt-2 text-sm text-cream-300">This area is for the Sorevya safety team.</p>
-        <Link href="/app" className="mt-6 inline-block text-sm font-semibold text-gold-300">
-          Back to Sorevya
-        </Link>
-      </div>
-    );
+/** One page of the admin area. AdminShell has already made sure this person may see it. */
+export function AdminSection({ id }: { id: SectionId }) {
+  const { isAdmin, analytics, days, setDays, view, setView } = useAdmin();
+  const router = useRouter();
+  const go = (section: SectionId, v?: View) => {
+    if (v) setView(v);
+    router.push(adminPath(section));
+  };
+  switch (id) {
+    case "overview":
+      return <Overview analytics={analytics} days={days} setDays={setDays} go={go} isAdmin={isAdmin} />;
+    case "analytics":
+      return <AnalyticsTab analytics={analytics} days={days} setDays={setDays} view={view} setView={setView} />;
+    case "activity":
+      return <ActivityFeed />;
+    case "reports":
+      return <Reports isAdmin={isAdmin} />;
+    case "age-checks":
+      return <AgeChecks />;
+    case "members":
+      return <Members isAdmin={isAdmin} />;
+    case "countries":
+      return <Countries />;
+    case "staff-log":
+      return <StaffLog />;
   }
-  const tabs = TABS.filter((t) => !t.admin || role === "admin");
-
-  return (
-    <div className="mx-auto max-w-6xl">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <Link href="/app" className="inline-flex items-center gap-1.5 text-xs font-semibold text-cream-500 hover:text-gold-200">
-            <ArrowLeft size={14} /> Back to app
-          </Link>
-          <h1 className="mt-2 flex items-center gap-2 font-display text-2xl font-semibold text-cream-50 sm:text-3xl">
-            <ShieldCheck size={26} className="text-gold-300" /> Safety console
-          </h1>
-        </div>
-        {DEMO && <span className="rounded-full border border-royal-300/40 bg-royal-500/15 px-3 py-1 text-xs font-semibold text-royal-200">Demo data</span>}
-      </div>
-
-      <div className="-mx-4 mt-5 flex gap-1.5 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:px-0" role="tablist">
-        {tabs.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            role="tab"
-            aria-selected={tab === t.id}
-            onClick={() => setTab(t.id)}
-            className={`h-10 shrink-0 rounded-full px-4 text-sm font-semibold transition-all ${tab === t.id ? "bg-gradient-gold text-plum-950" : "border border-white/10 text-cream-300 hover:text-cream-50"}`}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
-
-      <div key={tab} className="mt-6 animate-fade-up">
-        {tab === "overview" && <Overview go={setTab} />}
-        {tab === "reports" && <Reports isAdmin={role === "admin"} />}
-        {tab === "age" && <AgeChecks />}
-        {tab === "members" && <Members isAdmin={role === "admin"} />}
-        {tab === "countries" && <Countries />}
-        {tab === "activity" && <Activity />}
-      </div>
-    </div>
-  );
-}
-
-// ------------------------------------------------------------------ helpers
-function useLoad<T>(fn: () => Promise<T>, deps: unknown[] = []) {
-  const [data, setData] = useState<T | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const load = useCallback(() => {
-    setError(null);
-    fn()
-      .then(setData)
-      .catch((e) => setError(e instanceof Error ? e.message : "Couldn't load"));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, deps);
-  useEffect(load, [load]);
-  return { data, error, reload: load };
-}
-
-function Panel({ title, aside, children }: { title?: string; aside?: ReactNode; children: ReactNode }) {
-  return (
-    <section className="rounded-[1.75rem] border border-white/[0.07] bg-plum-900/70 p-5">
-      {(title || aside) && (
-        <div className="mb-4 flex items-center justify-between gap-3">
-          {title && <h2 className="font-bold text-cream-50">{title}</h2>}
-          {aside}
-        </div>
-      )}
-      {children}
-    </section>
-  );
-}
-
-function Loading({ error, onRetry }: { error: string | null; onRetry: () => void }) {
-  if (error)
-    return (
-      <div className="rounded-2xl border border-heart-400/30 bg-heart-500/10 p-4 text-sm text-heart-400">
-        {error}{" "}
-        <button type="button" onClick={onRetry} className="font-semibold underline">
-          Try again
-        </button>
-      </div>
-    );
-  return (
-    <div className="space-y-3">
-      {[0, 1, 2].map((i) => (
-        <div key={i} className="h-20 animate-pulse rounded-2xl bg-white/[0.04]" />
-      ))}
-    </div>
-  );
-}
-
-const Empty = ({ children }: { children: ReactNode }) => <p className="rounded-2xl border border-dashed border-white/10 p-8 text-center text-sm text-cream-500">{children}</p>;
-
-// ------------------------------------------------------------------ overview
-function Overview({ go }: { go: (t: Tab) => void }) {
-  const { data, error, reload } = useLoad(A.getStats);
-  if (!data) return <Loading error={error} onRetry={reload} />;
-  const s = data.stats;
-  const tiles: { label: string; value: number; tone?: "alert"; to?: Tab }[] = [
-    { label: "Urgent reports", value: s.urgentReports, tone: s.urgentReports ? "alert" : undefined, to: "reports" },
-    { label: "Open reports", value: s.openReports, to: "reports" },
-    { label: "Age checks to review", value: s.photosToReview, to: "age" },
-    { label: "Active members", value: s.members, to: "members" },
-    { label: "Age-verified", value: s.verified },
-    { label: "Joined this week", value: s.newThisWeek },
-    { label: "Active today", value: s.activeToday },
-    { label: "Matches this week", value: s.matchesThisWeek },
-    { label: "Moments today", value: s.momentsToday },
-  ];
-  const max = Math.max(1, ...data.signupsByCountry.map((c) => c.n));
-  return (
-    <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-        {tiles.map((t) => (
-          <button
-            key={t.label}
-            type="button"
-            disabled={!t.to}
-            onClick={() => t.to && go(t.to)}
-            className={`rounded-3xl border p-4 text-left transition-colors enabled:hover:border-gold-300/40 ${t.tone === "alert" ? "border-heart-400/40 bg-heart-500/10" : "border-white/[0.07] bg-plum-900/70"}`}
-          >
-            <p className={`font-display text-3xl font-semibold ${t.tone === "alert" ? "text-heart-400" : "text-cream-50"}`}>{t.value.toLocaleString("en-GB")}</p>
-            <p className="mt-1 text-xs text-cream-300">{t.label}</p>
-          </button>
-        ))}
-      </div>
-      <Panel title="Sign-ups by country (30 days)">
-        <ul className="space-y-2.5">
-          {data.signupsByCountry.map((c) => (
-            <li key={c.country} className="flex items-center gap-3 text-sm">
-              <span className="w-8 font-semibold text-cream-100">{c.country}</span>
-              <span className="h-2 flex-1 overflow-hidden rounded-full bg-white/[0.06]">
-                <span className="bg-gradient-gold block h-full rounded-full" style={{ width: `${(c.n / max) * 100}%` }} />
-              </span>
-              <span className="w-10 text-right tabular-nums text-cream-300">{c.n}</span>
-            </li>
-          ))}
-        </ul>
-        <button type="button" onClick={() => go("countries")} className="mt-4 text-xs font-semibold text-gold-300 hover:text-gold-200">
-          Manage country access →
-        </button>
-      </Panel>
-    </div>
-  );
 }
 
 // ------------------------------------------------------------------ reports
@@ -254,7 +102,7 @@ function Reports({ isAdmin }: { isAdmin: boolean }) {
                     <AlertTriangle size={12} /> Urgent
                   </span>
                 )}
-                <span className="rounded-full bg-white/[0.06] px-2.5 py-0.5 text-[11px] font-semibold text-cream-200">{REASONS[r.reason] ?? r.reason}</span>
+                <span className="rounded-full bg-white/[0.06] px-2.5 py-0.5 text-[11px] font-semibold text-cream-200">{REPORT_REASONS[r.reason] ?? r.reason}</span>
                 <span className="rounded-full bg-white/[0.06] px-2.5 py-0.5 text-[11px] capitalize text-cream-300">{r.kind}</span>
                 <span className="ml-auto text-xs text-cream-500">{timeAgo(r.createdAt)}</span>
               </div>
@@ -466,11 +314,16 @@ function Members({ isAdmin }: { isAdmin: boolean }) {
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState<A.AdminUser["status"] | undefined>();
   const { data, error, reload } = useLoad(() => A.getUsers(query, status), [query, status]);
+  const [history, setHistory] = useState<A.AdminUser | null>(null);
+  const [role, setRole] = useState<{ u: A.AdminUser; role: A.AdminUser["role"] } | null>(null);
 
   useEffect(() => {
     const t = setTimeout(() => setQuery(q.trim()), 350);
     return () => clearTimeout(t);
   }, [q]);
+
+  const closeHistory = useCallback(() => setHistory(null), []);
+  const closeRole = useCallback(() => setRole(null), []);
 
   const act = async (fn: () => Promise<void>, msg: string) => {
     try {
@@ -529,6 +382,11 @@ function Members({ isAdmin }: { isAdmin: boolean }) {
                 </p>
               </div>
               <div className="flex flex-wrap gap-1.5">
+                {isAdmin && u.role === "member" && (
+                  <button type="button" onClick={() => setHistory(u)} aria-label={`Activity of ${u.name}`} className="h-8 rounded-full border border-white/10 px-3 text-xs font-bold text-cream-200 hover:text-cream-50">
+                    Activity
+                  </button>
+                )}
                 {u.status === "active" ? (
                   <button type="button" onClick={() => act(() => A.setUserStatus(u.id, "suspended"), `${u.name} suspended`)} className="h-8 rounded-full bg-heart-500/15 px-3 text-xs font-bold text-heart-400">
                     Suspend
@@ -547,7 +405,7 @@ function Members({ isAdmin }: { isAdmin: boolean }) {
                   <select
                     value={u.role}
                     aria-label={`Role for ${u.name}`}
-                    onChange={(e) => act(() => A.setUserRole(u.id, e.target.value as A.AdminUser["role"]), "Role updated")}
+                    onChange={(e) => setRole({ u, role: e.target.value as A.AdminUser["role"] })}
                     className="h-8 rounded-full border border-white/10 bg-plum-950 px-2 text-xs text-cream-200"
                   >
                     <option value="member">Member</option>
@@ -560,6 +418,33 @@ function Members({ isAdmin }: { isAdmin: boolean }) {
           ))}
         </ul>
       )}
+
+      <Modal open={!!history} onClose={closeHistory} title={history ? `${history.name}: activity` : "Activity"}>
+        {history && <ActivityFeed userId={history.id} live={false} />}
+      </Modal>
+
+      <Modal open={!!role} onClose={closeRole} title={role ? `Make ${role.u.name} ${role.role === "admin" ? "an admin" : `a ${role.role}`}?` : "Change role"} size="sm">
+        {role && (
+          <div className="space-y-4">
+            <p className="text-sm text-cream-300">
+              {role.role === "member"
+                ? "They lose access to the admin area and go back to using Sorevya as a member."
+                : `They'll use the admin area only. Their dating profile is hidden and they can't match or chat.${role.role === "admin" ? " Admins can see everything, ban members and change roles." : ""}`}{" "}
+              They&apos;ll be signed out now and need to log in again.
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setRole(null);
+                act(() => A.setUserRole(role.u.id, role.role), "Role updated");
+              }}
+              className="bg-gradient-gold h-11 w-full rounded-full text-sm font-bold text-plum-950"
+            >
+              Change role
+            </button>
+          </div>
+        )}
+      </Modal>
     </div>
   );
 }
@@ -686,8 +571,8 @@ function Countries() {
   );
 }
 
-// ------------------------------------------------------------------ activity
-function Activity() {
+// ------------------------------------------------------------------ staff log
+function StaffLog() {
   const { data, error, reload } = useLoad(A.getAudit);
   if (!data) return <Loading error={error} onRetry={reload} />;
   if (!data.length) return <Empty>No staff activity yet.</Empty>;

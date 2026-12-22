@@ -4,9 +4,11 @@ import helmet from "@fastify/helmet";
 import multipart from "@fastify/multipart";
 import rateLimit from "@fastify/rate-limit";
 import websocket from "@fastify/websocket";
-import Fastify, { type FastifyRequest } from "fastify";
+import Fastify from "fastify";
 import { allowedOrigins, config, isProd } from "./config.js";
-import { HttpError } from "./lib/http.js";
+import { track } from "./lib/activity.js";
+import { clientIp, HttpError } from "./lib/http.js";
+import { activityPlugin } from "./plugins/activity.js";
 import { authPlugin } from "./plugins/auth.js";
 import { geoPlugin } from "./plugins/geo.js";
 import { adminRoutes } from "./routes/admin.js";
@@ -34,18 +36,22 @@ export async function buildApp() {
   await app.register(rateLimit, {
     max: 300,
     timeWindow: "1 minute",
-    // Behind Cloudflare the real visitor IP is in CF-Connecting-IP (X-Forwarded-For can be spoofed).
-    keyGenerator: (req: FastifyRequest) => (config.TRUST_CLOUDFLARE && String(req.headers["cf-connecting-ip"] ?? "")) || req.ip,
+    keyGenerator: clientIp,
   });
   await app.register(multipart, { limits: { fileSize: config.MAX_UPLOAD_MB * 1024 * 1024, files: 1, fields: 5 } });
   await app.register(websocket, { options: { maxPayload: 16 * 1024 } });
 
+  // Called directly (not app.register) so its hooks apply to every route.
+  await activityPlugin(app);
+
   // CSRF: browsers send Origin on cross-site requests; refuse any that aren't ours.
   app.addHook("onRequest", async (req) => {
     if (["GET", "HEAD", "OPTIONS"].includes(req.method)) return;
-    if (req.url.startsWith("/api/age-assurance/webhook")) return;
     const origin = req.headers.origin ? String(req.headers.origin).replace(/\/$/, "") : null;
-    if (origin && !allowedOrigins.includes(origin)) throw new HttpError(403, "bad_origin", "Request blocked");
+    if (origin && !allowedOrigins.includes(origin)) {
+      track(req, "security.bad_origin");
+      throw new HttpError(403, "bad_origin", "Request blocked");
+    }
   });
 
   // Called directly (not app.register) so their hooks apply to every route.
@@ -57,11 +63,16 @@ export async function buildApp() {
       return reply.status(err.status).send({ error: err.code, message: err.message, ...err.extra });
     }
     const status = (err as { statusCode?: number }).statusCode ?? 500;
-    if (status === 429) return reply.status(429).send({ error: "rate_limited", message: "Slow down a little and try again in a minute." });
+    const route = `${req.method} ${req.routeOptions.url ?? "unknown"}`;
+    if (status === 429) {
+      track(req, "security.rate_limited", { route });
+      return reply.status(429).send({ error: "rate_limited", message: "Slow down a little and try again in a minute." });
+    }
     if (status === 413 || (err as { code?: string }).code === "FST_REQ_FILE_TOO_LARGE")
       return reply.status(413).send({ error: "too_large", message: `Files must be under ${config.MAX_UPLOAD_MB} MB` });
     if (status < 500) return reply.status(status).send({ error: "bad_request", message: (err as Error).message });
     req.log.error(err);
+    track(req, "system.error", { route });
     return reply.status(500).send({ error: "server_error", message: "Something went wrong. Please try again." });
   });
 

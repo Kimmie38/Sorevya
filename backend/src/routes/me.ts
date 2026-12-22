@@ -1,9 +1,11 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { exec, many, one, tx } from "../db.js";
+import { track } from "../lib/activity.js";
 import { verifyPassword } from "../lib/crypto.js";
 import { badRequest, parse } from "../lib/http.js";
 import { deleteFile } from "../lib/media.js";
+import { deleteReview } from "../lib/vault.js";
 import { disconnectUser } from "../lib/realtime.js";
 import { sessionPayload } from "../lib/session.js";
 import { clearSessionCookie, requireUser } from "../plugins/auth.js";
@@ -83,6 +85,7 @@ export async function meRoutes(app: FastifyInstance) {
         db,
       );
     });
+    track(req, "profile.updated");
     return { session: await sessionPayload(u.id) };
   });
 
@@ -114,13 +117,14 @@ export async function meRoutes(app: FastifyInstance) {
                  incognito, moments_audience AS moments`,
       [u.id, b.location ?? null, b.showOnline ?? null, b.readReceipts ?? null, b.whoCanMessage ?? null, b.incognito ?? null, b.moments ?? null],
     );
+    track(req, "profile.privacy_updated");
     return { privacy, session: await sessionPayload(u.id) };
   });
 
   /** Download my data (UK GDPR right of access). */
   app.get("/api/me/export", { config: { rateLimit: { max: 3, timeWindow: "1 hour" } } }, async (req, reply) => {
     const u = requireUser(req);
-    const [account, profile, privacy, moments, comments, likesGiven, messages, blocks, reports] = await Promise.all([
+    const [account, profile, privacy, moments, comments, likesGiven, messages, blocks, reports, activity] = await Promise.all([
       one(`SELECT email, display_name, dob, created_at, email_verified_at, age_verified_at, age_method, plan, marketing_opt_in FROM users WHERE id = $1`, [u.id]),
       one(`SELECT bio, interests, looking_for, prompts, area, city FROM profiles WHERE user_id = $1`, [u.id]),
       one(`SELECT * FROM privacy WHERE user_id = $1`, [u.id]),
@@ -130,9 +134,11 @@ export async function meRoutes(app: FastifyInstance) {
       many(`SELECT match_id, kind, body, created_at FROM messages WHERE sender_id = $1 AND deleted_at IS NULL`, [u.id]),
       many(`SELECT blocked_id, created_at FROM blocks WHERE blocker_id = $1`, [u.id]),
       many(`SELECT target_kind, reason, status, created_at FROM reports WHERE reporter_id = $1`, [u.id]),
+      many(`SELECT at, kind, country, detail FROM activity_events WHERE user_id = $1 ORDER BY id`, [u.id]),
     ]);
+    track(req, "account.data_export");
     reply.header("Content-Disposition", 'attachment; filename="sorevya-my-data.json"');
-    return { exportedAt: new Date().toISOString(), account, profile, privacy, moments, comments, likesGiven, messages, blocks, reports };
+    return { exportedAt: new Date().toISOString(), account, profile, privacy, moments, comments, likesGiven, messages, blocks, reports, activity };
   });
 
   /** Delete my account and everything in it (photos are removed from disk). */
@@ -144,8 +150,11 @@ export async function meRoutes(app: FastifyInstance) {
       throw badRequest("invalid_credentials", "Your password isn't right.");
     }
     const files = await many<{ storage_key: string }>(`SELECT storage_key FROM media WHERE owner_id = $1`, [u.id]);
+    const reviews = await many<{ id: string }>(`SELECT id FROM age_checks WHERE user_id = $1 AND status = 'review'`, [u.id]);
     await exec(`DELETE FROM users WHERE id = $1`, [u.id]); // cascades to everything they own
+    track(req, "account.deleted", {}, null);
     await Promise.all(files.map((f) => deleteFile(f.storage_key).catch(() => {})));
+    await Promise.all(reviews.map((r) => deleteReview(r.id).catch((e) => req.log.error(e, "ID images not deleted"))));
     disconnectUser(u.id);
     clearSessionCookie(reply);
     return { ok: true };

@@ -38,7 +38,7 @@ export function decide(v: VerifierResult, claimedDob: string, today = new Date()
 
   if (!doc.valid) reasons.push("document_checks_failed");
   if (doc.birthDate !== claimedDob) reasons.push("dob_mismatch");
-  if (!v.face.passed) reasons.push(v.face.reason ? `face_${v.face.reason}` : "face_mismatch");
+  if (!v.face.passed && v.liveness.reason !== "engine_unavailable") reasons.push(v.face.reason ? `face_${v.face.reason}` : "face_mismatch");
   if (v.liveness.reason === "engine_unavailable") reasons.push("engine_unavailable");
 
   if (reasons.length === 0) return { status: "passed", reasons: [], retry: false, message: "You're verified." };

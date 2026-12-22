@@ -24,6 +24,10 @@ declare module "fastify" {
   }
 }
 
+/** Remember that a member used the app today (UK date). Feeds "active members" and retention. */
+const markActiveDay = (userId: string, db: Db = pool) =>
+  exec(`INSERT INTO user_days (day, user_id) VALUES ((now() AT TIME ZONE 'Europe/London')::date, $1) ON CONFLICT DO NOTHING`, [userId], db);
+
 export async function authPlugin(app: FastifyInstance) {
   app.decorateRequest("user", null);
 
@@ -46,6 +50,7 @@ export async function authPlugin(app: FastifyInstance) {
     if (Date.now() - new Date(lastActive).getTime() > 60_000) {
       exec(`UPDATE users SET last_active_at = now() WHERE id = $1`, [user.id]).catch(() => {});
       exec(`UPDATE sessions SET last_seen_at = now() WHERE id = $1`, [user.sessionId]).catch(() => {});
+      markActiveDay(user.id).catch(() => {});
     }
   });
 }
@@ -70,6 +75,7 @@ export async function startSession(req: FastifyRequest, reply: FastifyReply, use
     db,
   );
   await exec(`UPDATE users SET failed_logins = 0, locked_until = NULL, last_active_at = now() WHERE id = $1`, [userId], db);
+  await markActiveDay(userId, db);
   const opts = cookieOpts();
   reply.setCookie(SESSION_COOKIE, token, remember ? opts : { ...opts, maxAge: undefined });
 }
@@ -87,6 +93,8 @@ export function requireUser(req: FastifyRequest): SessionUser {
 /** Signed in, active, email + age verified: needed for anything social. */
 export function requireMember(req: FastifyRequest): SessionUser {
   const u = requireUser(req);
+  // Staff accounts are only for the admin area: they can't browse, match or chat.
+  if (u.role !== "member") throw forbidden("staff_account", "Staff accounts can't use the member app.");
   if (u.status !== "active") throw forbidden("account_suspended", "Your account is suspended. Check your email for details.");
   if (!u.emailVerified) throw new HttpError(403, "email_unverified", "Please confirm your email first");
   if (!u.ageVerified) throw new HttpError(403, "age_unverified", "Please verify your age first");

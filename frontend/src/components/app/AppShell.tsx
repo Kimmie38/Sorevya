@@ -6,8 +6,9 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ComponentType, type ReactNode, type SVGProps } from "react";
 import { logout, refreshSession } from "@/lib/auth/api";
 import { DEMO } from "@/lib/api/client";
+import { isStaff } from "@/lib/auth/session";
 import { useSession } from "@/lib/auth/useSession";
-import { BadgeCheck, Bell, Flag, Flame, Home, ImageLock, Lock, LogOut, MessageCircle, ShieldCheck, Sparkles, User, Users } from "../icons";
+import { BadgeCheck, Bell, Flame, Home, ImageLock, Lock, LogOut, MessageCircle, ShieldCheck, Sparkles, User, Users } from "../icons";
 import { Logo } from "../Logo";
 import { InstallButton } from "../pwa/InstallButton";
 import { useToast } from "../ui/Toast";
@@ -37,8 +38,8 @@ export function AppShell({ children }: { children: ReactNode }) {
     refreshSession().finally(() => setChecked(true));
   }, []);
 
-  // Email and age checks are required: nobody gets into the app without both.
-  const blockedStep = session && !session.emailVerified ? "/verify-email" : session && !session.ageVerified ? "/verify-age" : null;
+  // Staff accounts belong in the admin area. For members, email and age checks are required before the app opens.
+  const blockedStep = isStaff(session) ? "/admin" : session && !session.emailVerified ? "/verify-email" : session && !session.ageVerified ? "/verify-age" : null;
 
   useEffect(() => {
     if (checked && session === null) router.replace(`/login?next=${encodeURIComponent(pathname || "/app")}`);
@@ -286,7 +287,6 @@ function AccountMenu() {
             { href: "/app/profile?tab=privacy", label: "Privacy & settings", icon: Lock },
             { href: "/membership", label: "Go Premium", icon: Sparkles },
             { href: "/safety", label: "Safety Centre", icon: ShieldCheck },
-            ...(session?.role === "admin" || session?.role === "moderator" || DEMO ? [{ href: "/app/admin", label: "Safety console (staff)", icon: Flag }] : []),
           ].map((l) => (
             <Link key={l.href} href={l.href} onClick={() => setOpen(false)} className="flex items-center gap-3 rounded-2xl px-3 py-2.5 text-sm font-medium text-cream-100 hover:bg-white/5">
               <l.icon size={18} className="text-gold-300" /> {l.label}

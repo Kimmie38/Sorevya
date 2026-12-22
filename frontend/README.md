@@ -150,4 +150,4 @@ The site runs on demo data until you switch it to the API (`../backend`):
 
 Local: `NEXT_PUBLIC_DEMO_MODE=false API_ORIGIN=http://localhost:4000 NEXT_PUBLIC_WS_URL=ws://localhost:4000/api/ws npm run dev` with the backend running.
 
-Staff (role `moderator` or `admin`) get **Safety console** in the account menu → `/app/admin`: reports, age-check reviews, members, country access and the activity log. Make your first admin with the backend seed script.
+**Admin area (`/admin`).** Separate from the member app, with nothing linking the two. Staff (role `moderator` or `admin`) log in on the normal `/login` page and land there; members who try the address are sent to `/app`, and anyone signed out to `/login`. `src/proxy.ts` checks the role with the API before any admin page is served (it needs `API_ORIGIN`), and every `/api/admin` route checks it again. Staff accounts can't use the member app. Make your first admin with the backend seed script (`ADMIN_EMAIL` and `ADMIN_PASSWORD` in `backend/.env`, then `npm run seed`). In demo mode, log in as `admin@example.com` or `moderator@example.com` with any password except `wrong`.

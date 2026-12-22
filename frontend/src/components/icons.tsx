@@ -251,6 +251,12 @@ export const Bell = (p: IconProps) => (
   </Base>
 );
 
+export const BarChart = (p: IconProps) => (
+  <Base {...p}>
+    <path d="M4 20.5h16M7 17v-5M12 17V5M17 17V9" />
+  </Base>
+);
+
 export const Home = (p: IconProps) => (
   <Base {...p}>
     <path d="M3.5 10.5 12 3.5l8.5 7V19a1.5 1.5 0 0 1-1.5 1.5h-4.5v-6h-5v6H5A1.5 1.5 0 0 1 3.5 19Z" />

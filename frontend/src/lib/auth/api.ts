@@ -98,6 +98,10 @@ export async function login(input: { email: string; password: string; remember: 
         profileComplete: false,
         privacySet: false,
       };
+  // Demo staff accounts, so the admin area can be shown: admin@anything and moderator@anything
+  const demoRole = /^(admin|moderator)@/i.exec(input.email)?.[1].toLowerCase() as Session["role"];
+  session.role = demoRole ?? "member";
+  if (demoRole) session.displayName = demoRole === "admin" ? "Demo Admin" : "Demo Moderator";
   writeSession(session, input.remember);
   return session;
 }
@@ -195,14 +199,28 @@ export async function resetPassword(token: string, password: string) {
 export type Pose = "left" | "right" | "center";
 export type AgeCheckResult = { status: "passed" | "review" | "failed"; message: string; retry: boolean };
 
+/** Ready to take the live frames, or already settled: verified, or waiting for the safety team. */
+export type AgeCheckStart = { status: "ready"; challengeId: string; poses: Pose[] } | { status: "passed" | "review" };
+
+/** GET /api/age-assurance/status: is an earlier check still with the safety team? */
+export async function ageCheckInReview() {
+  if (DEMO) return false;
+  return api<{ status: string }>("/api/age-assurance/status").then((r) => r.status === "review", () => false);
+}
+
 /** POST /api/age-check/challenge: a random order of head poses for the live check. */
-export async function startAgeCheck(): Promise<{ challengeId: string; poses: Pose[] }> {
+export async function startAgeCheck(): Promise<AgeCheckStart> {
   if (DEMO) {
     await wait(jitter(400));
     const turns: Pose[] = Math.random() < 0.5 ? ["left", "right"] : ["right", "left"];
-    return { challengeId: "demo", poses: Math.random() < 0.5 ? ["center", ...turns] : [turns[0], "center", turns[1]] };
+    return { status: "ready", challengeId: "demo", poses: Math.random() < 0.5 ? ["center", ...turns] : [turns[0], "center", turns[1]] };
   }
-  return live(() => api<{ challengeId: string; poses: Pose[] }>("/api/age-check/challenge", { method: "POST" }));
+  return live(async () => {
+    const r = await api<{ challengeId: string; poses: Pose[] } | { status: "passed" | "review"; session?: Session }>("/api/age-check/challenge", { method: "POST" });
+    if ("poses" in r) return { status: "ready", ...r };
+    if (r.session) writeSession(r.session);
+    return { status: r.status };
+  });
 }
 
 /**

@@ -15,6 +15,7 @@ import {
   type ReactNode,
 } from "react";
 import { ApiError, consumeMagicLink, DEMO_MODE, login, register } from "@/lib/auth/api";
+import { afterLogin } from "@/lib/auth/session";
 import { ageFrom, isPasswordValid, isValidDisplayName, isValidEmail, latestAllowedDob, MIN_AGE } from "@/lib/auth/validation";
 import { site } from "@/lib/site";
 import { AlertTriangle, ArrowRight, Mail, User } from "../icons";
@@ -230,7 +231,7 @@ function LoginPane({ onSwitch }: { onSwitch: () => void }) {
     if (!token || DEMO_MODE) return;
     setBusy(true);
     consumeMagicLink(token)
-      .then(() => router.replace("/app"))
+      .then((s) => router.replace(afterLogin(s)))
       .catch((e) => {
         setError(e instanceof Error ? e.message : "That link didn't work. Request a new one.");
         setBusy(false);
@@ -252,8 +253,7 @@ function LoginPane({ onSwitch }: { onSwitch: () => void }) {
     try {
       const s = await login({ email, password, remember });
       toast({ tone: "success", title: `Welcome back, ${s.displayName}` });
-      const next = new URLSearchParams(window.location.search).get("next");
-      router.push(next && next.startsWith("/") ? next : "/app");
+      router.push(afterLogin(s, new URLSearchParams(window.location.search).get("next")));
     } catch (err) {
       setBusy(false);
       if (err instanceof ApiError && err.code === "rate_limited") setLockedFor(err.retryAfter ?? 30);
@@ -308,7 +308,7 @@ function LoginPane({ onSwitch }: { onSwitch: () => void }) {
       </Item>
       <Item i={5}>
         <SwitchLine question="Don't have an account?" action="Sign up" onClick={onSwitch} />
-        {DEMO_MODE && <p className="mt-3 text-center text-[11px] text-cream-500">Demo: any email works · password &quot;wrong&quot; shows errors</p>}
+        {DEMO_MODE && <p className="mt-3 text-center text-[11px] text-cream-500">Demo: any email works, admin@… opens the admin area · password &quot;wrong&quot; shows errors</p>}
       </Item>
     </form>
   );

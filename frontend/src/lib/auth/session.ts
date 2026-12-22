@@ -22,6 +22,16 @@ export type Session = {
   photoId?: string | null;
 };
 
+/** Staff use /admin and members use /app. An account is one or the other. */
+export const isStaff = (s: Session | null | undefined) => s?.role === "admin" || s?.role === "moderator";
+
+/** Where to go after signing in. `next` is only followed within this site and within the person's own area. */
+export function afterLogin(session: Session, next?: string | null) {
+  const home = isStaff(session) ? "/admin" : "/app";
+  if (!next || !/^\/(?![/\\])/.test(next)) return home;
+  return /^\/admin(?=[/?#]|$)/.test(next) === isStaff(session) ? next : home;
+}
+
 const KEY = "sorevya_demo_session";
 
 function store(persistent: boolean): Storage | null {

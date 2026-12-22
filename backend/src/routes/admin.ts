@@ -1,6 +1,8 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { exec, many, one, tx, type Db } from "../db.js";
+import { exec, many, one, pool, tx, type Db } from "../db.js";
+import { AREAS, KINDS } from "../lib/activity.js";
+import { analytics, audience, RANGES, type Range } from "../lib/analytics.js";
 import { badRequest, notFound, parse, uuid } from "../lib/http.js";
 import { deleteFile } from "../lib/media.js";
 import { disconnectUser } from "../lib/realtime.js";
@@ -35,21 +37,52 @@ export async function adminRoutes(app: FastifyInstance) {
     requireAdmin(req, "moderator");
     const stats = await one(
       `SELECT
-         (SELECT count(*)::int FROM users WHERE status = 'active') AS members,
-         (SELECT count(*)::int FROM users WHERE age_verified_at IS NOT NULL AND status = 'active') AS verified,
-         (SELECT count(*)::int FROM users WHERE created_at > now() - interval '7 days') AS "newThisWeek",
-         (SELECT count(*)::int FROM users WHERE last_active_at > now() - interval '1 day') AS "activeToday",
+         (SELECT count(*)::int FROM users WHERE status = 'active' AND role = 'member') AS members,
+         (SELECT count(*)::int FROM users WHERE age_verified_at IS NOT NULL AND status = 'active' AND role = 'member') AS verified,
+         (SELECT count(*)::int FROM users WHERE created_at > now() - interval '7 days' AND role = 'member') AS "newThisWeek",
+         (SELECT count(*)::int FROM users WHERE last_active_at > now() - interval '1 day' AND role = 'member') AS "activeToday",
          (SELECT count(*)::int FROM reports WHERE status = 'open') AS "openReports",
          (SELECT count(*)::int FROM reports WHERE status = 'open' AND urgent) AS "urgentReports",
          (SELECT count(*)::int FROM matches WHERE created_at > now() - interval '7 days') AS "matchesThisWeek",
          (SELECT count(*)::int FROM moments WHERE created_at > now() - interval '1 day' AND deleted_at IS NULL) AS "momentsToday",
-         (SELECT count(*)::int FROM media WHERE status = 'review') AS "photosToReview"`,
+         (SELECT count(*)::int FROM media WHERE status = 'review') AS "photosToReview",
+         (SELECT count(*)::int FROM age_checks WHERE status = 'review') AS "ageChecksToReview"`,
     );
     const signupsByCountry = await many(
       `SELECT COALESCE(signup_country, '??') AS country, count(*)::int AS n FROM users
        WHERE created_at > now() - interval '30 days' GROUP BY 1 ORDER BY 2 DESC LIMIT 20`,
     );
     return { stats, signupsByCountry };
+  });
+
+  // ------------------------------------------------------------ analytics
+  app.get("/api/admin/analytics", async (req) => {
+    requireAdmin(req, "moderator");
+    const { days } = parse(z.object({ days: z.coerce.number().refine((d): d is Range => RANGES.includes(d as Range)).default(30) }), req.query);
+    return analytics(days);
+  });
+
+  app.get("/api/admin/audience", async (req) => {
+    requireAdmin(req, "moderator");
+    return audience();
+  });
+
+  /** What individual members have been doing, newest first. `before` pages back, `after` fetches only what's new. */
+  app.get("/api/admin/activity", async (req) => {
+    const admin = requireAdmin(req);
+    const id = z.coerce.number().int().positive().optional();
+    const q = parse(z.object({ area: z.enum(AREAS).optional(), kind: z.enum(KINDS).optional(), userId: z.string().uuid().optional(), before: id, after: id }), req.query);
+    const events = await many<{ id: number }>(
+      `SELECT e.id::int, e.at, e.area, e.kind, e.user_id AS "userId", u.display_name AS "userName", e.country, e.detail
+       FROM activity_events e LEFT JOIN users u ON u.id = e.user_id
+       WHERE ($1::text IS NULL OR e.area = $1) AND ($2::text IS NULL OR e.kind = $2) AND ($3::uuid IS NULL OR e.user_id = $3)
+         AND ($4::bigint IS NULL OR e.id < $4) AND ($5::bigint IS NULL OR e.id > $5)
+       ORDER BY e.id DESC LIMIT 50`,
+      [q.area ?? null, q.kind ?? null, q.userId ?? null, q.before ?? null, q.after ?? null],
+    );
+    // Opening one member's history is itself recorded, like any other staff action.
+    if (q.userId && !q.before && !q.after) await audit(pool, admin.id, "user.view_activity", q.userId);
+    return { events, nextBefore: events.length === 50 ? events[events.length - 1].id : null };
   });
 
   // ------------------------------------------------------------ country access
@@ -185,8 +218,11 @@ export async function adminRoutes(app: FastifyInstance) {
     if (id === admin.id) throw badRequest("self", "You can't change your own role");
     await tx(async (db) => {
       await exec(`UPDATE users SET role = $2 WHERE id = $1`, [id, role], db);
+      // Staff and members use separate areas, so they sign in again to land in the right one.
+      await exec(`DELETE FROM sessions WHERE user_id = $1`, [id], db);
       await audit(db, admin.id, "user.role", id, { role });
     });
+    disconnectUser(id);
     return { ok: true };
   });
 
