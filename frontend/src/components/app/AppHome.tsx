@@ -12,6 +12,7 @@ import { useAppData } from "./AppData";
 import { MemberArt } from "./MemberArt";
 import { ProfileSheet } from "./MemberUI";
 import { Composer, PostCard } from "./Moments";
+import { SponsoredSlot } from "./Sponsored";
 
 /**
  * Home = the Moments feed (Facebook-style): photos people share from their day,
@@ -114,6 +115,7 @@ export function AppHome() {
           return (
             <Fragment key={p.id}>
               <PostCard post={p} index={i} onOpenMember={setOpen} />
+              {i === 0 && tab === "all" && <SponsoredSlot onOpenMember={setOpen} />}
               {suggestion && tab === "all" && <SuggestionCard m={suggestion.m} score={suggestion.score} onOpen={() => setOpen(suggestion.m)} />}
             </Fragment>
           );

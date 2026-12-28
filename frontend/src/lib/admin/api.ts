@@ -13,10 +13,20 @@ export type Stats = {
   matchesThisWeek: number;
   momentsToday: number;
   photosToReview: number;
+  ageChecksToReview: number;
+  adsToReview?: number;
+  aiFlags?: number;
+  fraudFlags?: number;
+  payoutsToReview?: number;
+  revenue30d?: number;
+  communities?: number;
+  liveAds?: number;
 };
 export type Report = {
   id: string;
-  kind: "profile" | "message" | "photo" | "moment" | "comment";
+  kind: "profile" | "message" | "photo" | "moment" | "comment" | "listing" | "community" | "community_message";
+  /** "ai" = flagged by Sorevya AI */
+  source?: "member" | "ai" | "system";
   reason: string;
   details: string;
   urgent: boolean;
@@ -68,7 +78,7 @@ export type AuditEntry = { id: number; action: string; targetId: string | null; 
 // ---------------------------------------------------------------- demo data
 const ago = (h: number) => new Date(Date.now() - h * 3600_000).toISOString();
 const demo = {
-  stats: { members: 1284, verified: 1127, newThisWeek: 96, activeToday: 412, openReports: 3, urgentReports: 1, matchesThisWeek: 538, momentsToday: 74, photosToReview: 2 } as Stats,
+  stats: { members: 1284, verified: 1127, newThisWeek: 96, activeToday: 412, openReports: 3, urgentReports: 1, matchesThisWeek: 538, momentsToday: 74, photosToReview: 0, ageChecksToReview: 2 } as Stats,
   signups: [
     { country: "GB", n: 412 },
     { country: "IE", n: 9 },
@@ -77,6 +87,8 @@ const demo = {
   reports: [
     { id: "r1", kind: "message", reason: "image_abuse", details: "Says they'll share my photos if I don't reply.", urgent: true, status: "open", action: null, note: null, createdAt: ago(1), reporterName: "Maya", userId: "u9", userName: "Dev", userEmail: "dev@example.com", userStatus: "active", reportsAgainstUser: 2, excerpt: "You'd better reply or everyone sees those pics", mediaId: null },
     { id: "r2", kind: "profile", reason: "fake", details: "Same photos as another account.", urgent: false, status: "open", action: null, note: null, createdAt: ago(5), reporterName: "Jordan", userId: "u7", userName: "Alex", userEmail: "alex@example.com", userStatus: "active", reportsAgainstUser: 1, excerpt: null, mediaId: null },
+    { id: "r4", kind: "message", source: "ai", reason: "ai_violence", details: 'Blocked by Sorevya AI (violence): "I know where you live, you\'ll regret this"', urgent: true, status: "open", action: null, note: null, createdAt: ago(0.5), reporterName: null, userId: "u9", userName: "Dev", userEmail: "dev@example.com", userStatus: "active", reportsAgainstUser: 3, excerpt: null, mediaId: null },
+    { id: "r5", kind: "listing", source: "ai", reason: "ai_off_platform_contact", details: 'Flagged by Sorevya AI (off_platform_contact): "Gig buddy wanted… whatsapp me"', urgent: false, status: "open", action: null, note: null, createdAt: ago(3), reporterName: null, userId: "u7", userName: "Alex", userEmail: "alex@example.com", userStatus: "active", reportsAgainstUser: 1, excerpt: "Gig buddy wanted: Looking for someone to go to gigs with, whatsapp me", mediaId: null },
     { id: "r3", kind: "comment", reason: "harassment", details: "", urgent: false, status: "open", action: null, note: null, createdAt: ago(20), reporterName: "Priya", userId: "u5", userName: "Sam", userEmail: "sam@example.com", userStatus: "active", reportsAgainstUser: 1, excerpt: "nobody asked you", mediaId: null },
   ] as Report[],
   ageChecks: [

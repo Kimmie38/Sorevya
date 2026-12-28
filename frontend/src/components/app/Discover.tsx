@@ -1,23 +1,70 @@
 "use client";
 
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { api, DEMO, HttpError } from "@/lib/api/client";
+import { isPremium, readSession } from "@/lib/auth/session";
 import type { Member } from "@/lib/mock/data";
-import { BadgeCheck, Check, Compass, MapPin, RefreshCw, Settings } from "../icons";
-import { useAppData } from "./AppData";
+import { demoStore } from "@/lib/platform/demo";
+import { BadgeCheck, Check, Compass, MapPin, RefreshCw, Search, Settings, Sparkles } from "../icons";
+import { raisePaywall, useAppData, type SearchAllowance } from "./AppData";
+import { MemberArt } from "./MemberArt";
 import { MemberCard, ProfileSheet } from "./MemberUI";
 
 const distances = [5, 10, 25, 50];
 const topInterests = ["Live music", "Travel", "Dancing", "Comedy", "Foodie", "Theatre", "Hiking", "Cocktails"];
 
-type Filters = { miles: number; minAge: number; maxAge: number; verified: boolean; online: boolean; interests: string[]; q: string };
-const defaults: Filters = { miles: 25, minAge: 18, maxAge: 60, verified: false, online: false, interests: [], q: "" };
+type Filters = { miles: number; minAge: number; maxAge: number; verified: boolean; online: boolean; interests: string[]; q: string; profileType: "" | "single" | "couple" | "group" };
+const defaults: Filters = { miles: 25, minAge: 18, maxAge: 60, verified: false, online: false, interests: [], q: "", profileType: "" };
+const FREE_SEARCHES = 3;
+
+/** The filters as an API query (only what differs from the defaults). */
+function toQuery(f: Filters) {
+  return {
+    q: f.q.trim() || undefined,
+    maxKm: f.miles !== defaults.miles ? Math.min(100, Math.round(f.miles * 1.609)) : undefined,
+    minAge: f.minAge !== 18 ? f.minAge : undefined,
+    maxAge: f.maxAge !== 60 ? f.maxAge : undefined,
+    online: f.online ? "true" : undefined,
+    interest: f.interests[0],
+    profileType: f.profileType || undefined,
+  };
+}
 
 export function Discover() {
-  const { blocked, members } = useAppData();
+  const { blocked, members, searchMembers } = useAppData();
   const [f, setF] = useState<Filters>(defaults);
   const [panel, setPanel] = useState(false);
   const [open, setOpen] = useState<Member | null>(null);
   const [loading, setLoading] = useState(true);
+  const [allowance, setAllowance] = useState<SearchAllowance | null>(null);
+  const counted = useRef(JSON.stringify(toQuery(defaults)));
+
+  useEffect(() => {
+    if (DEMO) {
+      const premium = isPremium(readSession());
+      setAllowance({ unlimited: premium, remaining: premium ? null : Math.max(0, FREE_SEARCHES - demoStore().searches.used), daily: FREE_SEARCHES });
+    } else api<{ searches: SearchAllowance }>("/api/discover/allowance").then((r) => setAllowance(r.searches), () => {});
+  }, []);
+
+  // A search is counted once the filters settle on something new (free members: 3 a day).
+  useEffect(() => {
+    const key = JSON.stringify(toQuery(f));
+    if (key === counted.current || key === JSON.stringify(toQuery(defaults))) return;
+    const t = setTimeout(() => {
+      counted.current = key;
+      searchMembers(toQuery(f))
+        .then(setAllowance)
+        .catch((e) => {
+          if (e instanceof HttpError && e.code === "search_limit") {
+            raisePaywall(e.code, e.message);
+            setAllowance((a) => (a ? { ...a, remaining: 0 } : a));
+            counted.current = JSON.stringify(toQuery(defaults));
+            setF(defaults);
+          }
+        });
+    }, 900);
+    return () => clearTimeout(t);
+  }, [f, searchMembers]);
 
   // Simulated fetch: GET /api/discover?…
   useEffect(() => {
@@ -34,11 +81,14 @@ export function Discover() {
         .filter((m) => (!f.verified || m.verified) && (!f.online || m.online))
         .filter((m) => !f.interests.length || f.interests.some((i) => m.interests.includes(i)))
         .filter((m) => !f.q || `${m.name} ${m.city} ${m.area} ${m.interests.join(" ")}`.toLowerCase().includes(f.q.toLowerCase()))
-        .sort((a, b) => Number(b.online) - Number(a.online) || a.miles - b.miles),
+        .filter((m) => !f.profileType || (m.profileType ?? "single") === f.profileType)
+        // Sponsored profiles (in-app ads) come first, labelled
+        .sort((a, b) => Number(!!b.sponsored) - Number(!!a.sponsored) || Number(b.online) - Number(a.online) || a.miles - b.miles),
     [f, blocked, members],
   );
 
-  const activeCount = (f.miles !== defaults.miles ? 1 : 0) + (f.verified ? 1 : 0) + (f.online ? 1 : 0) + f.interests.length + (f.minAge !== 18 || f.maxAge !== 60 ? 1 : 0);
+  const activeCount =
+    (f.miles !== defaults.miles ? 1 : 0) + (f.verified ? 1 : 0) + (f.online ? 1 : 0) + f.interests.length + (f.minAge !== 18 || f.maxAge !== 60 ? 1 : 0) + (f.profileType ? 1 : 0);
   const set = <K extends keyof Filters>(k: K, v: Filters[K]) => setF((x) => ({ ...x, [k]: v }));
 
   return (
@@ -50,6 +100,12 @@ export function Discover() {
           <p className="mt-1 flex items-center gap-1.5 text-sm text-cream-300">
             <MapPin size={14} className="text-gold-300" /> Within {f.miles} miles · distances are approximate for everyone&apos;s privacy
           </p>
+          {allowance && (
+            <p className={`mt-2 inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ${allowance.unlimited ? "bg-gold-300/15 text-gold-200" : allowance.remaining ? "bg-white/5 text-cream-300" : "bg-heart-500/15 text-heart-400"}`}>
+              <Search size={12} />
+              {allowance.unlimited ? "Unlimited searches (Premium)" : `${allowance.remaining} of ${allowance.daily} free searches left today`}
+            </p>
+          )}
         </div>
         <div className="flex gap-2">
           <input
@@ -107,7 +163,22 @@ export function Discover() {
                 </div>
               </div>
               <div>
-                <p className="text-xs font-bold uppercase tracking-[0.18em] text-gold-300">Interests</p>
+                <p className="text-xs font-bold uppercase tracking-[0.18em] text-gold-300">Profile type</p>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {(
+                    [
+                      ["", "Everyone"],
+                      ["single", "Singles"],
+                      ["couple", "Couples"],
+                      ["group", "Groups"],
+                    ] as const
+                  ).map(([k, v]) => (
+                    <Chip key={k} on={f.profileType === k} onClick={() => set("profileType", k)}>
+                      {v}
+                    </Chip>
+                  ))}
+                </div>
+                <p className="mt-5 text-xs font-bold uppercase tracking-[0.18em] text-gold-300">Interests</p>
                 <div className="mt-3 flex flex-wrap gap-2">
                   {topInterests.map((i) => (
                     <Chip key={i} on={f.interests.includes(i)} onClick={() => set("interests", f.interests.includes(i) ? f.interests.filter((x) => x !== i) : [...f.interests, i])}>
@@ -128,6 +199,8 @@ export function Discover() {
           </div>
         </div>
       </div>
+
+      <Suggestions onOpen={setOpen} />
 
       {/* Grid */}
       <p className="mt-6 text-sm text-cream-500" aria-live="polite">
@@ -160,6 +233,60 @@ export function Discover() {
 
       <ProfileSheet m={open} onClose={() => setOpen(null)} />
     </div>
+  );
+}
+
+/** Sorevya AI picks: people within 100 km who fit what both of you are looking for, with the reasons. */
+function Suggestions({ onOpen }: { onOpen: (m: Member) => void }) {
+  const { members, blocked, profile, loadMembers, decisions } = useAppData();
+  const [live, setLive] = useState<(Member & { reasons?: string[] })[] | null>(null);
+  useEffect(() => {
+    if (!DEMO) loadMembers("/api/match/suggestions", "suggestions").then(setLive, () => setLive([]));
+  }, [loadMembers]);
+  const picks = useMemo(() => {
+    if (!DEMO) return live ?? [];
+    return members
+      .filter((m) => !blocked.has(m.id) && decisions[m.id] !== "passed" && Math.round(m.miles * 1.609) <= 100)
+      .map((m) => {
+        const shared = m.interests.filter((i) => profile.interests.includes(i));
+        const reasons = [shared.length ? (shared.length === 1 ? `You both like ${shared[0].toLowerCase()}` : `${shared.length} shared interests`) : null, m.connectionTypes?.[0] ? `Open to ${m.connectionTypes[0].toLowerCase()}` : null, `About ${Math.max(1, Math.round(m.miles * 1.609))} km away`].filter(Boolean) as string[];
+        return { ...m, reasons, score: shared.length * 10 + (m.online ? 3 : 0) - m.miles };
+      })
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 8);
+  }, [members, blocked, profile.interests, decisions, live]);
+  if (!picks.length) return null;
+  return (
+    <section className="mt-6">
+      <h2 className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.18em] text-royal-200">
+        <Sparkles size={14} /> Sorevya AI picks · within 100 km
+      </h2>
+      <div className="-mx-4 mt-3 flex gap-3 overflow-x-auto px-4 pb-2 [scrollbar-width:none] sm:mx-0 sm:px-0">
+        {picks.map((m) => (
+          <button
+            key={m.id}
+            type="button"
+            onClick={() => onOpen(m)}
+            className="flex w-64 shrink-0 items-center gap-3 rounded-[1.5rem] border border-royal-300/25 bg-gradient-to-br from-royal-500/15 to-plum-900 p-3 text-left transition-all hover:-translate-y-0.5 hover:border-royal-300/50"
+          >
+            <span className="h-16 w-16 shrink-0 overflow-hidden rounded-2xl">
+              <MemberArt seed={m.art[0]} />
+            </span>
+            <span className="min-w-0">
+              <span className="flex items-center gap-1 font-semibold text-cream-50">
+                <span className="truncate">{m.shared?.name ?? m.name}</span>
+                {m.verified && <BadgeCheck size={14} className="shrink-0 text-gold-300" />}
+              </span>
+              {(m.reasons ?? []).slice(0, 2).map((r) => (
+                <span key={r} className="block truncate text-xs text-cream-300">
+                  {r}
+                </span>
+              ))}
+            </span>
+          </button>
+        ))}
+      </div>
+    </section>
   );
 }
 

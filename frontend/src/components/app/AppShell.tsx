@@ -6,22 +6,33 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ComponentType, type ReactNode, type SVGProps } from "react";
 import { logout, refreshSession } from "@/lib/auth/api";
 import { DEMO } from "@/lib/api/client";
+import { isPremium, isStaff } from "@/lib/auth/session";
 import { useSession } from "@/lib/auth/useSession";
-import { BadgeCheck, Bell, Flag, Flame, Home, ImageLock, Lock, LogOut, MessageCircle, ShieldCheck, Sparkles, User, Users } from "../icons";
+import { BadgeCheck, Bell, Compass, Flame, Home, ImageLock, Lock, LogOut, MessageCircle, ShieldCheck, Sparkles, User, Users, Wallet } from "../icons";
 import { Logo } from "../Logo";
 import { InstallButton } from "../pwa/InstallButton";
 import { useToast } from "../ui/Toast";
 import { AppDataProvider, useAppData } from "./AppData";
 import { MemberArt } from "./MemberArt";
+import { Paywall } from "./Paywall";
 
 type Item = { label: string; short?: string; href: string; icon: ComponentType<SVGProps<SVGSVGElement> & { size?: number }> };
 
 export const appNav: Item[] = [
   { label: "Home", href: "/app", icon: Home },
   { label: "Match", href: "/app/match", icon: Flame },
+  { label: "Explore", href: "/app/explore", icon: Compass },
   { label: "Messages", href: "/app/messages", icon: MessageCircle },
-  { label: "Sorevya AI", short: "AI", href: "/app/ai", icon: Sparkles },
   { label: "Profile", href: "/app/profile", icon: User },
+];
+
+/** Everything under Explore (shown as tabs on those pages). */
+export const exploreNav = [
+  { label: "Board", href: "/app/board" },
+  { label: "Communities", href: "/app/communities" },
+  { label: "Chat hosts", href: "/app/hosts" },
+  { label: "Sorevya AI", href: "/app/ai" },
+  { label: "Wallet", href: "/app/wallet" },
 ];
 
 /** Signed-in frame: top navigation bar on desktop, top bar + bottom tabs on phones. */
@@ -37,8 +48,17 @@ export function AppShell({ children }: { children: ReactNode }) {
     refreshSession().finally(() => setChecked(true));
   }, []);
 
-  // Email and age checks are required: nobody gets into the app without both.
-  const blockedStep = session && !session.emailVerified ? "/verify-email" : session && !session.ageVerified ? "/verify-age" : null;
+  // Staff accounts belong in the admin area. For members, email and age checks are required before the app opens.
+  // Then the set-up screens (account type, display name, city) before the app opens.
+  const blockedStep = isStaff(session)
+    ? "/admin"
+    : session && !session.emailVerified
+      ? "/verify-email"
+      : session && !session.ageVerified
+        ? "/verify-age"
+        : session && session.onboarded === false
+          ? "/setup"
+          : null;
 
   useEffect(() => {
     if (checked && session === null) router.replace(`/login?next=${encodeURIComponent(pathname || "/app")}`);
@@ -65,7 +85,13 @@ function Frame({ children }: { children: ReactNode }) {
   const { unread, incoming } = useAppData();
   const unreadTotal = Object.values(unread).reduce((a, b) => a + b, 0) + incoming.length;
   const isActive = (href: string) =>
-    href === "/app" ? pathname === "/app" : href === "/app/match" ? pathname.startsWith("/app/match") || pathname.startsWith("/app/discover") : pathname.startsWith(href);
+    href === "/app"
+      ? pathname === "/app"
+      : href === "/app/match"
+        ? pathname.startsWith("/app/match") || pathname.startsWith("/app/discover")
+        : href === "/app/explore"
+          ? pathname.startsWith("/app/explore") || exploreNav.some((x) => pathname.startsWith(x.href))
+          : pathname.startsWith(href);
   const inThread = pathname.startsWith("/app/messages");
 
   return (
@@ -130,6 +156,7 @@ function Frame({ children }: { children: ReactNode }) {
       <main id="main" className={`mx-auto max-w-7xl overflow-x-clip px-4 pt-6 sm:px-6 lg:pb-16 lg:pt-8 ${inThread ? "pb-24" : "pb-32"}`}>
         {children}
       </main>
+      <Paywall />
 
       {/* Phone bottom tabs */}
       <nav
@@ -279,14 +306,17 @@ function AccountMenu() {
         <div className="absolute right-0 top-full mt-2 w-64 border border-white/10 bg-plum-900/95 backdrop-blur-xl animate-[toast-in_0.35s_both] overflow-hidden rounded-3xl p-2 shadow-2xl">
           <div className="px-3 pb-3 pt-2">
             <p className="truncate font-semibold text-cream-50">{session.displayName}</p>
-            <p className="truncate text-xs text-cream-500">{session.email} · {session.plan === "premium" ? "Premium" : "Free plan"}</p>
+            <p className="truncate text-xs text-cream-500">
+              {session.email} · {isPremium(session) ? "Premium" : "Free plan"}
+            </p>
+            {session.shared?.status === "active" && <p className="mt-0.5 truncate text-xs text-gold-300">{session.shared.kind === "couple" ? "Couple" : "Group"}: {session.shared.name}</p>}
           </div>
           {[
             { href: "/app/profile", label: "My profile", icon: User },
             { href: "/app/profile?tab=privacy", label: "Privacy & settings", icon: Lock },
-            { href: "/membership", label: "Go Premium", icon: Sparkles },
+            { href: "/app/wallet", label: `Wallet · ${session.credits ?? 0} credits`, icon: Wallet },
+            ...(isPremium(session) ? [] : [{ href: "/app/wallet#premium", label: "Go Premium", icon: Sparkles }]),
             { href: "/safety", label: "Safety Centre", icon: ShieldCheck },
-            ...(session?.role === "admin" || session?.role === "moderator" || DEMO ? [{ href: "/app/admin", label: "Safety console (staff)", icon: Flag }] : []),
           ].map((l) => (
             <Link key={l.href} href={l.href} onClick={() => setOpen(false)} className="flex items-center gap-3 rounded-2xl px-3 py-2.5 text-sm font-medium text-cream-100 hover:bg-white/5">
               <l.icon size={18} className="text-gold-300" /> {l.label}

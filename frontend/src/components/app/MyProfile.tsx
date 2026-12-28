@@ -8,7 +8,7 @@ import { writeSession } from "@/lib/auth/session";
 import { disablePush, enablePush, pushState, type PushState } from "@/lib/push";
 import { useSession } from "@/lib/auth/useSession";
 import { allInterests, lookingForOptions, promptOptions } from "@/lib/mock/data";
-import { AlertTriangle, BadgeCheck, Ban, Bell, Check, Download, Eye, EyeOff, ImageLock, Lock, MapPin, PlusSquare, ShieldCheck, Sparkles, X } from "../icons";
+import { AlertTriangle, BadgeCheck, Ban, Bell, Check, ChevronRight, Download, Eye, EyeOff, ImageLock, Lock, MapPin, PlusSquare, Settings, ShieldCheck, Sparkles, Users, X } from "../icons";
 import { Modal } from "../ui/Modal";
 import { useToast } from "../ui/Toast";
 import { Composer, PostCard } from "./Moments";
@@ -88,6 +88,8 @@ export function MyProfile() {
           </div>
         </div>
       </section>
+
+      <AccountCards />
 
       {/* Tabs */}
       <div role="tablist" aria-label="Profile sections" className="relative mt-6 grid grid-cols-4 rounded-full border border-white/10 bg-plum-900/70 p-1 sm:max-w-lg">
@@ -654,5 +656,35 @@ function NotificationsCard({ previews, setPreviews }: { previews: boolean; setPr
         </div>
       )}
     </Card>
+  );
+}
+
+/** Details & preferences (registration stages 4–6) and the couple/group link, each reopening the set-up screens. */
+function AccountCards() {
+  const session = useSession();
+  const shared = session?.shared;
+  return (
+    <div className="mt-5 grid gap-3 sm:grid-cols-2">
+      <Link href="/setup?edit=1" className="group flex items-center gap-4 rounded-[1.5rem] border border-white/[0.07] bg-plum-900/70 p-4 hover:border-gold-300/40">
+        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gold-300/10 text-gold-300">
+          <Settings size={20} />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block font-semibold text-cream-50">Details & preferences</span>
+          <span className="block truncate text-xs text-cream-500">Gender, languages, who to meet, distance, orientation, privacy</span>
+        </span>
+        <ChevronRight size={18} className="text-cream-500 transition-transform group-hover:translate-x-0.5" />
+      </Link>
+      <Link href="/setup?edit=account" className="group flex items-center gap-4 rounded-[1.5rem] border border-white/[0.07] bg-plum-900/70 p-4 hover:border-gold-300/40">
+        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-royal-500/20 text-royal-200">
+          <Users size={20} />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block font-semibold text-cream-50">{shared ? `${shared.kind === "couple" ? "Couple" : "Group"}: ${shared.name}` : "Single account"}</span>
+          <span className="block truncate text-xs text-cream-500">{shared ? (shared.status === "active" ? "Manage linked members and invites" : "Invite pending") : "Link a partner or a group"}</span>
+        </span>
+        <ChevronRight size={18} className="text-cream-500 transition-transform group-hover:translate-x-0.5" />
+      </Link>
+    </div>
   );
 }

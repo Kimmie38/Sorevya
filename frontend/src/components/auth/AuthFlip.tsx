@@ -15,9 +15,11 @@ import {
   type ReactNode,
 } from "react";
 import { ApiError, consumeMagicLink, DEMO_MODE, login, register } from "@/lib/auth/api";
-import { ageFrom, isPasswordValid, isValidDisplayName, isValidEmail, latestAllowedDob, MIN_AGE } from "@/lib/auth/validation";
+import { afterLogin } from "@/lib/auth/session";
+import { ageFrom, isPasswordValid, isValidEmail, latestAllowedDob, MIN_AGE } from "@/lib/auth/validation";
+import { countries } from "@/lib/countries";
 import { site } from "@/lib/site";
-import { AlertTriangle, ArrowRight, Mail, User } from "../icons";
+import { AlertTriangle, ArrowLeft, ArrowRight, Globe, Mail, User } from "../icons";
 import { useToast } from "../ui/Toast";
 import { Checkbox } from "./fields";
 import { LineField, LinePasswordField } from "./LineField";
@@ -230,7 +232,7 @@ function LoginPane({ onSwitch }: { onSwitch: () => void }) {
     if (!token || DEMO_MODE) return;
     setBusy(true);
     consumeMagicLink(token)
-      .then(() => router.replace("/app"))
+      .then((s) => router.replace(afterLogin(s)))
       .catch((e) => {
         setError(e instanceof Error ? e.message : "That link didn't work. Request a new one.");
         setBusy(false);
@@ -252,8 +254,7 @@ function LoginPane({ onSwitch }: { onSwitch: () => void }) {
     try {
       const s = await login({ email, password, remember });
       toast({ tone: "success", title: `Welcome back, ${s.displayName}` });
-      const next = new URLSearchParams(window.location.search).get("next");
-      router.push(next && next.startsWith("/") ? next : "/app");
+      router.push(afterLogin(s, new URLSearchParams(window.location.search).get("next")));
     } catch (err) {
       setBusy(false);
       if (err instanceof ApiError && err.code === "rate_limited") setLockedFor(err.retryAfter ?? 30);
@@ -308,49 +309,77 @@ function LoginPane({ onSwitch }: { onSwitch: () => void }) {
       </Item>
       <Item i={5}>
         <SwitchLine question="Don't have an account?" action="Sign up" onClick={onSwitch} />
-        {DEMO_MODE && <p className="mt-3 text-center text-[11px] text-cream-500">Demo: any email works · password &quot;wrong&quot; shows errors</p>}
+        {DEMO_MODE && <p className="mt-3 text-center text-[11px] text-cream-500">Demo: any email works, admin@… opens the admin area · password &quot;wrong&quot; shows errors</p>}
       </Item>
     </form>
   );
 }
 
+/**
+ * Registration stage 1, in two short steps so it fits the card:
+ *   1. first name, email, password, confirm password
+ *   2. country of residence, date of birth, and the three policies (each required)
+ */
 function RegisterPane({ onSwitch }: { onSwitch: () => void }) {
   const router = useRouter();
   const toast = useToast();
-  const [name, setName] = useState("");
+  const [part, setPart] = useState<1 | 2>(1);
+  const [firstName, setFirstName] = useState("");
   const [email, setEmail] = useState("");
-  const [dob, setDob] = useState("");
   const [password, setPassword] = useState("");
-  const [agree, setAgree] = useState(false);
-  const [submitted, setSubmitted] = useState(false);
+  const [confirm, setConfirm] = useState("");
+  const [country, setCountry] = useState("GB");
+  const [dob, setDob] = useState("");
+  const [terms, setTerms] = useState(false);
+  const [privacy, setPrivacy] = useState(false);
+  const [guidelines, setGuidelines] = useState(false);
+  const [submitted, setSubmitted] = useState<{ 1: boolean; 2: boolean }>({ 1: false, 2: false });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const age = dob ? ageFrom(dob) : NaN;
-  const errs = {
-    name: !isValidDisplayName(name) ? "2–30 letters, numbers or & . ' -" : null,
+  const errs1 = {
+    firstName: !/^[\p{L}][\p{L}' -]{0,39}$/u.test(firstName.trim()) ? "Enter your first name." : null,
     email: !isValidEmail(email) ? "Enter a valid email address." : null,
-    dob: !dob ? "Enter your date of birth." : Number.isNaN(age) || age > 110 ? "Check your date of birth." : age < MIN_AGE ? `Sorevya is for adults ${MIN_AGE}+ only.` : null,
     password: !isPasswordValid(password) ? "10+ characters with upper, lower, number & symbol." : null,
-    agree: !agree ? "Please confirm to continue." : null,
+    confirm: !confirm ? "Type your password again." : confirm !== password ? "Passwords don't match." : null,
   };
-  const show = (k: keyof typeof errs) => (submitted || (k === "dob" && !!dob && age < MIN_AGE) ? errs[k] : null);
+  const errs2 = {
+    country: !country ? "Choose your country." : null,
+    dob: !dob ? "Enter your date of birth." : Number.isNaN(age) || age > 110 ? "Check your date of birth." : age < MIN_AGE ? `Sorevya is for adults ${MIN_AGE}+ only.` : null,
+    terms: !terms ? "Required" : null,
+    privacy: !privacy ? "Required" : null,
+    guidelines: !guidelines ? "Required" : null,
+  };
+  const show1 = (k: keyof typeof errs1) => (submitted[1] ? errs1[k] : null);
+  const show2 = (k: keyof typeof errs2) => (submitted[2] || (k === "dob" && !!dob && age < MIN_AGE) ? errs2[k] : null);
+
+  const toPart2 = (e: FormEvent) => {
+    e.preventDefault();
+    setSubmitted((x) => ({ ...x, 1: true }));
+    if (Object.values(errs1).some(Boolean)) return;
+    setError(null);
+    setPart(2);
+  };
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    setSubmitted(true);
+    setSubmitted({ 1: true, 2: true });
     setError(null);
-    if (Object.values(errs).some(Boolean)) return;
+    if (Object.values(errs1).some(Boolean)) return setPart(1);
+    if (Object.values(errs2).some(Boolean)) return;
     setBusy(true);
     try {
       await register({
-        profileType: "single",
-        displayName: name.trim(),
+        firstName: firstName.trim(),
         email: email.trim(),
         password,
+        confirmPassword: confirm,
+        country,
         dob,
-        lookingFor: [],
-        interests: [],
+        acceptTerms: terms,
+        acceptPrivacy: privacy,
+        acceptGuidelines: guidelines,
         marketing: false,
       });
       toast({ tone: "success", title: "Account created", body: "Now let's confirm your email." });
@@ -361,27 +390,59 @@ function RegisterPane({ onSwitch }: { onSwitch: () => void }) {
     }
   };
 
+  const policy = (label: string, href: string, on: boolean, set: (v: boolean) => void, err: string | null) => (
+    <Checkbox checked={on} onChange={set} error={!!err}>
+      <span className="text-xs leading-relaxed">
+        I agree to the{" "}
+        <Link href={href} target="_blank" className="font-semibold text-gold-300 hover:underline">
+          {label}
+        </Link>
+      </span>
+    </Checkbox>
+  );
+
+  if (part === 1)
+    return (
+      <form onSubmit={toPart2} noValidate className="space-y-[1.05rem]">
+        <Item i={0} className="flex items-end justify-between">
+          <h1 className="font-display text-3xl font-semibold tracking-wide text-cream-50">Register</h1>
+          <span className="pb-1 text-[11px] font-semibold text-cream-500">Step 1 of 2</span>
+        </Item>
+        {error && <Alert>{error}</Alert>}
+        <Item i={1}>
+          <LineField label="First name" icon={User} autoComplete="given-name" maxLength={40} value={firstName} onChange={(e) => setFirstName(e.target.value)} error={show1("firstName")} />
+        </Item>
+        <Item i={2}>
+          <LineField label="Email" type="email" icon={Mail} autoComplete="email" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} error={show1("email")} />
+        </Item>
+        <Item i={3}>
+          <LinePasswordField label="Password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} error={show1("password")} showStrength />
+        </Item>
+        <Item i={4}>
+          <LinePasswordField label="Confirm password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} error={show1("confirm")} />
+        </Item>
+        <Item i={5}>
+          <GlowButton>
+            Continue <ArrowRight size={17} />
+          </GlowButton>
+        </Item>
+        <Item i={6}>
+          <SwitchLine question="Already have an account?" action="Sign in" onClick={onSwitch} />
+        </Item>
+      </form>
+    );
+
   return (
-    <form onSubmit={onSubmit} noValidate className="space-y-[1.15rem]">
-      <Item i={0}>
-        <h1 className="font-display text-3xl font-semibold tracking-wide text-cream-50">Register</h1>
+    <form onSubmit={onSubmit} noValidate className="space-y-[1.05rem]">
+      <Item i={0} className="flex items-end justify-between">
+        <h1 className="font-display text-3xl font-semibold tracking-wide text-cream-50">Almost there</h1>
+        <span className="pb-1 text-[11px] font-semibold text-cream-500">Step 2 of 2</span>
       </Item>
       {error && <Alert>{error}</Alert>}
+      <Item i={1}>
+        <LineSelect label="Country of residence" value={country} onChange={setCountry} error={show2("country")} options={countries().map((c) => ({ value: c.code, label: c.name }))} />
+      </Item>
       <Item i={2}>
-        <LineField
-          label="Display name"
-          icon={User}
-          autoComplete="nickname"
-          maxLength={30}
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          error={show("name")}
-        />
-      </Item>
-      <Item i={3}>
-        <LineField label="Email" type="email" icon={Mail} autoComplete="email" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} error={show("email")} />
-      </Item>
-      <Item i={4}>
         <LineField
           label="Date of birth"
           type="date"
@@ -390,30 +451,68 @@ function RegisterPane({ onSwitch }: { onSwitch: () => void }) {
           min="1915-01-01"
           value={dob}
           onChange={(e) => setDob(e.target.value)}
-          error={show("dob")}
+          error={show2("dob")}
         />
+        <p className="mt-1.5 text-[11px] leading-snug text-cream-500">You&apos;ll also confirm your age with a quick ID and selfie check.</p>
       </Item>
-      <Item i={5}>
-        <LinePasswordField label="Password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} error={show("password")} showStrength />
+      <Item i={3} className="space-y-2.5">
+        {policy("Terms of Service", site.routes.terms, terms, setTerms, show2("terms"))}
+        {policy("Privacy Policy", site.routes.privacy, privacy, setPrivacy, show2("privacy"))}
+        {policy("Community Guidelines", site.routes.guidelines, guidelines, setGuidelines, show2("guidelines"))}
+        {submitted[2] && (errs2.terms || errs2.privacy || errs2.guidelines) && <p className="text-[11px] font-medium text-heart-400">Please accept all three to join.</p>}
       </Item>
-      <Item i={6}>
-        <Checkbox checked={agree} onChange={setAgree} error={submitted && !agree}>
-          <span className="text-xs leading-relaxed">
-            I&apos;m {MIN_AGE}+ and agree to the{" "}
-            <Link href={site.routes.terms} className="font-semibold text-gold-300 hover:underline">Terms</Link>,{" "}
-            <Link href={site.routes.privacy} className="font-semibold text-gold-300 hover:underline">Privacy Policy</Link> and{" "}
-            <Link href={site.routes.guidelines} className="font-semibold text-gold-300 hover:underline">Community guidelines</Link>.
-          </span>
-        </Checkbox>
-      </Item>
-      <Item i={7}>
-        <GlowButton busy={busy}>
-          Register <ArrowRight size={17} />
-        </GlowButton>
-      </Item>
-      <Item i={8}>
-        <SwitchLine question="Already have an account?" action="Sign in" onClick={onSwitch} />
+      <Item i={4} className="flex items-center gap-3">
+        <button
+          type="button"
+          onClick={() => setPart(1)}
+          aria-label="Back"
+          className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-white/20 text-cream-100 transition-colors hover:border-gold-300/60"
+        >
+          <ArrowLeft size={18} />
+        </button>
+        <div className="flex-1">
+          <GlowButton busy={busy}>
+            Create account <ArrowRight size={17} />
+          </GlowButton>
+        </div>
       </Item>
     </form>
+  );
+}
+
+/** Underlined dropdown that matches LineField. */
+function LineSelect({
+  label,
+  value,
+  onChange,
+  options,
+  error,
+}: {
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  options: { value: string; label: string }[];
+  error?: string | null;
+}) {
+  return (
+    <label className="block">
+      <span className="block text-[12px] font-semibold text-gold-300">{label}</span>
+      <span className="relative mt-1 block">
+        <select
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          aria-invalid={!!error}
+          className="w-full appearance-none border-0 border-b border-white/25 bg-transparent pb-2 pr-8 pt-1 text-[15px] font-medium text-cream-50 outline-none transition-colors [color-scheme:dark] hover:border-white/40 focus:border-gold-300"
+        >
+          {options.map((o) => (
+            <option key={o.value} value={o.value} className="bg-plum-900">
+              {o.label}
+            </option>
+          ))}
+        </select>
+        <Globe size={17} className="pointer-events-none absolute bottom-2.5 right-0 text-cream-300" />
+      </span>
+      {error && <span className="mt-1.5 block text-[11px] font-medium text-heart-400">{error}</span>}
+    </label>
   );
 }

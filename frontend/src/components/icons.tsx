@@ -251,6 +251,12 @@ export const Bell = (p: IconProps) => (
   </Base>
 );
 
+export const BarChart = (p: IconProps) => (
+  <Base {...p}>
+    <path d="M4 20.5h16M7 17v-5M12 17V5M17 17V9" />
+  </Base>
+);
+
 export const Home = (p: IconProps) => (
   <Base {...p}>
     <path d="M3.5 10.5 12 3.5l8.5 7V19a1.5 1.5 0 0 1-1.5 1.5h-4.5v-6h-5v6H5A1.5 1.5 0 0 1 3.5 19Z" />
@@ -346,5 +352,62 @@ export const ChevronRight = (p: IconProps) => (
 export const ChevronUp = (p: IconProps) => (
   <Base {...p}>
     <path d="m6 15 6-6 6 6" />
+  </Base>
+);
+
+export const Wallet = (p: IconProps) => (
+  <Base {...p}>
+    <path d="M19 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0 0 4h14a2 2 0 0 1 2 2v3h-4a2 2 0 0 0 0 4h4v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5" />
+    <path d="M21 12v4" />
+  </Base>
+);
+export const Megaphone = (p: IconProps) => (
+  <Base {...p}>
+    <path d="m3 11 15-6v14L3 13z" />
+    <path d="M11.6 16.8a3 3 0 1 1-5.8-1.6" />
+  </Base>
+);
+export const Coins = (p: IconProps) => (
+  <Base {...p}>
+    <circle cx="8" cy="8" r="6" />
+    <path d="M18.09 10.37A6 6 0 1 1 10.34 18" />
+    <path d="M7 6h1v4" />
+    <path d="m16.71 13.88.7.71-2.82 2.82" />
+  </Base>
+);
+export const Crown = (p: IconProps) => (
+  <Base {...p}>
+    <path d="m2 7 4.5 4L12 4l5.5 7L22 7l-2 12H4z" />
+  </Base>
+);
+export const Search = (p: IconProps) => (
+  <Base {...p}>
+    <circle cx="11" cy="11" r="7" />
+    <path d="m20 20-3.5-3.5" />
+  </Base>
+);
+export const Briefcase = (p: IconProps) => (
+  <Base {...p}>
+    <rect x="2" y="7" width="20" height="14" rx="2" />
+    <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16" />
+  </Base>
+);
+export const Clock = (p: IconProps) => (
+  <Base {...p}>
+    <circle cx="12" cy="12" r="9" />
+    <path d="M12 7v5l3 2" />
+  </Base>
+);
+export const Pencil = (p: IconProps) => (
+  <Base {...p}>
+    <path d="M17 3a2.85 2.85 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z" />
+  </Base>
+);
+export const Rocket = (p: IconProps) => (
+  <Base {...p}>
+    <path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z" />
+    <path d="m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z" />
+    <path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0" />
+    <path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5" />
   </Base>
 );

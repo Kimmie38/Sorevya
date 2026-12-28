@@ -10,7 +10,7 @@ import { Particles } from "../motion/Particles";
 const highlights = [
   { icon: ShieldCheck, title: "Verified adults only", body: "Every member passes a real age check before private features unlock." },
   { icon: ImageLock, title: "Your photos, your rules", body: "Private photos move only by consent, through links that expire." },
-  { icon: BadgeCheck, title: "One person, one account", body: "Every profile is a real, verified individual. No shared or fake accounts." },
+  { icon: BadgeCheck, title: "Every adult verified", body: "Singles, couples and groups: everyone has their own login and passes the age check. No fake accounts." },
   { icon: Sparkles, title: "Sorevya AI, your wingman", body: "Never stuck for the first message again." },
 ];
 

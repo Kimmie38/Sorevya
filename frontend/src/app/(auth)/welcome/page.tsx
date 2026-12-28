@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import { Onboarding } from "./Onboarding";
+import { Welcome } from "./Welcome";
 
-export const metadata: Metadata = { title: "Set up your profile" };
+export const metadata: Metadata = { title: "Welcome to Sorevya" };
 
 export default function Page() {
-  return <Onboarding />;
+  return <Welcome />;
 }

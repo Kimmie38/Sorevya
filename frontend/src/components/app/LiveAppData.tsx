@@ -11,7 +11,18 @@ import type { Member, Message } from "@/lib/mock/data";
 import type { Audience, Comment, Post } from "@/lib/mock/posts";
 import { seedForUrl } from "@/lib/photos";
 import { useToast } from "../ui/Toast";
-import { AI_DAILY_FREE, AppDataCtx, type Ctx, type MyProfile, type Notification, type Photo, type Privacy } from "./AppData";
+import {
+  AI_DAILY_FREE,
+  AppDataCtx,
+  raisePaywall,
+  type ChatInfo,
+  type Ctx,
+  type MyProfile,
+  type Notification,
+  type Photo,
+  type Privacy,
+  type SearchAllowance,
+} from "./AppData";
 
 // ---------------------------------------------------------------- API shapes
 type ApiMember = {
@@ -33,6 +44,17 @@ type ApiMember = {
   privateCount: number;
   connection: "none" | "sent" | "incoming" | "connected";
   matchId: string | null;
+  profileType?: "single" | "couple" | "group";
+  gender?: string | null;
+  relationshipStatus?: string | null;
+  languages?: string[];
+  orientation?: string | null;
+  connectionTypes?: string[];
+  sponsored?: boolean;
+  isHost?: boolean;
+  pricePerMessage?: number;
+  headline?: string;
+  shared?: Member["shared"];
 };
 type ApiComment = { id: string; momentId: string; authorId: string; authorName: string; body: string; createdAt: string };
 type ApiMoment = {
@@ -51,7 +73,28 @@ type ApiMoment = {
   comments?: ApiComment[];
   locked?: boolean;
 };
-type ApiMessage = { id: string; matchId: string; senderId: string | null; kind: string; body: string; createdAt: string; readAt: string | null };
+type ApiMessage = {
+  id: string;
+  matchId: string;
+  senderId: string | null;
+  kind: string;
+  body: string;
+  createdAt: string;
+  readAt: string | null;
+  credits?: number;
+  settled?: "held" | "paid" | "refunded" | null;
+};
+type ApiConversation = {
+  matchId: string;
+  otherId: string;
+  lastMessage: ApiMessage | null;
+  unread: number;
+  member: ApiMember;
+  source?: "match" | "listing" | "host";
+  startedBy?: string | null;
+  listingTitle?: string | null;
+  pricePerMessage?: number | null;
+};
 type ApiNotification = { id: string; kind: string; actorId: string | null; actorName?: string | null; refId: string | null; body: string; createdAt: string; readAt: string | null };
 
 // ---------------------------------------------------------------- mapping
@@ -74,6 +117,17 @@ function toMember(a: ApiMember, known?: Member): Member {
     prompts: a.prompts ?? [],
     art,
     privateCount: a.privateCount,
+    profileType: a.profileType,
+    gender: a.gender,
+    relationshipStatus: a.relationshipStatus,
+    languages: a.languages,
+    orientation: a.orientation,
+    connectionTypes: a.connectionTypes,
+    sponsored: a.sponsored,
+    isHost: a.isHost,
+    hostPrice: a.pricePerMessage ?? known?.hostPrice,
+    hostHeadline: a.headline ?? known?.hostHeadline,
+    shared: a.shared ?? null,
   };
 }
 
@@ -102,7 +156,15 @@ function toMessage(x: ApiMessage, me: string, receipts = true): Message {
   if (x.kind === "photo_request") return { id: x.id, from: mine ? "me" : "them", kind: "photo-request", at, request: "pending" };
   if (x.kind === "photo_shared" || x.kind === "system" || !x.senderId)
     return { id: x.id, from: "them", kind: "system", text: mine ? "You shared your private photos" : x.body, at };
-  return { id: x.id, from: mine ? "me" : "them", kind: "text", text: x.body, at, status: mine ? (x.readAt && receipts ? "read" : "delivered") : undefined };
+  return {
+    id: x.id,
+    from: mine ? "me" : "them",
+    kind: "text",
+    text: x.body,
+    at,
+    status: mine ? (x.readAt && receipts ? "read" : "delivered") : undefined,
+    ...(x.credits ? { credits: x.credits, settled: x.settled ?? undefined } : {}),
+  };
 }
 
 function toNotification(n: ApiNotification): Notification {
@@ -141,6 +203,7 @@ export function LiveAppDataProvider({ children }: { children: ReactNode }) {
   const [posts, setPosts] = useState<Post[]>([]);
   const [likedPosts, setLikedPosts] = useState<Set<string>>(new Set());
   const [decisions, setDecisions] = useState<Record<string, "liked" | "passed">>({});
+  const [chatInfo, setChatInfo] = useState<Record<string, ChatInfo>>({});
   const loadedThreads = useRef(new Set<string>());
   const meRef = useRef("");
   const matchToMember = useRef<Record<string, string>>({});
@@ -150,10 +213,19 @@ export function LiveAppDataProvider({ children }: { children: ReactNode }) {
   const oops = useCallback(
     (e: unknown) => {
       const msg = e instanceof HttpError ? e.message : "Something went wrong. Please try again.";
+      // Out of credits / daily cap / search limit: offer the top-up or upgrade instead of a plain error
+      if (e instanceof HttpError && ["no_credits", "spend_cap", "search_limit"].includes(e.code)) return raisePaywall(e.code, msg);
       toast({ tone: "error", title: msg });
     },
     [toast],
   );
+
+  /** A conversation's id, and how it started (match, ad reply, paid chat). */
+  const rememberConversation = useCallback((memberId: string, matchId: string, info?: ChatInfo) => {
+    matchToMember.current[matchId] = memberId;
+    setMatchIds((m) => (m[memberId] === matchId ? m : { ...m, [memberId]: matchId }));
+    if (info && info.source !== "match") setChatInfo((c) => ({ ...c, [memberId]: info }));
+  }, []);
 
   /** Merge API members into the cache, and their connection state. */
   const absorb = useCallback((list: ApiMember[]) => {
@@ -227,9 +299,16 @@ export function LiveAppDataProvider({ children }: { children: ReactNode }) {
             setPosts(r.moments.map((m) => toPost(m, me)));
             setLikedPosts(new Set(r.moments.filter((m) => m.liked).map((m) => m.id)));
           }),
-          api<{ conversations: { matchId: string; otherId: string; lastMessage: ApiMessage | null; unread: number; member: ApiMember }[] }>("/api/conversations").then((r) => {
+          api<{ conversations: ApiConversation[] }>("/api/conversations").then((r) => {
             if (stop) return;
             absorb(r.conversations.map((c) => c.member));
+            for (const c of r.conversations)
+              rememberConversation(c.otherId, c.matchId, {
+                source: c.source ?? "match",
+                pricePerMessage: c.pricePerMessage,
+                listingTitle: c.listingTitle,
+                payer: c.startedBy === me,
+              });
             setThreads((t) => {
               const n = { ...t };
               for (const c of r.conversations) if (!n[c.otherId]) n[c.otherId] = c.lastMessage ? [toMessage(c.lastMessage, me)] : [];
@@ -250,7 +329,7 @@ export function LiveAppDataProvider({ children }: { children: ReactNode }) {
     return () => {
       stop = true;
     };
-  }, [loadMe, absorb]);
+  }, [loadMe, absorb, rememberConversation]);
 
   // ------------------------------------------------------------ live socket
   const socket = useRef<WebSocket | null>(null);
@@ -284,7 +363,9 @@ export function LiveAppDataProvider({ children }: { children: ReactNode }) {
             if (list.some((x) => x.id === msg.id)) return t;
             // Replace our optimistic copy if this is our own message coming back
             const withoutTmp = msg.senderId === meRef.current ? list.filter((x) => !(x.id.startsWith("tmp-") && x.text === msg.body)) : list;
-            return { ...t, [memberId]: [...withoutTmp, toMessage(msg, meRef.current)] };
+            // In a paid chat, the host replying settles what was waiting
+            const settled = msg.senderId && msg.senderId !== meRef.current ? withoutTmp.map((x) => (x.settled === "held" ? { ...x, settled: "paid" as const } : x)) : withoutTmp;
+            return { ...t, [memberId]: [...settled, toMessage(msg, meRef.current)] };
           });
           if (msg.senderId && msg.senderId !== meRef.current) {
             setUnread((u) => ({ ...u, [memberId]: (u[memberId] ?? 0) + 1 }));
@@ -644,6 +725,40 @@ export function LiveAppDataProvider({ children }: { children: ReactNode }) {
 
   const canSee = useCallback((post: Post) => !post.locked, []);
 
+  /** A conversation the API just opened (ad reply or paid chat): show it and load its messages. */
+  const openChat = useCallback(
+    (m: Member, info: ChatInfo, opts: { matchId?: string; firstMessage?: string } = {}) => {
+      setMemberMap((x) => (x[m.id] ? x : { ...x, [m.id]: m }));
+      if (!opts.matchId) return;
+      rememberConversation(m.id, opts.matchId, info);
+      setThreads((t) => ({ ...t, [m.id]: t[m.id] ?? [] }));
+      api<{ messages: ApiMessage[] }>(`/api/conversations/${opts.matchId}/messages`)
+        .then((r) => setThreads((t) => ({ ...t, [m.id]: r.messages.map((x) => toMessage(x, meRef.current, privacy.readReceipts)) })))
+        .catch(() => {});
+    },
+    [rememberConversation, privacy.readReceipts],
+  );
+
+  const loadMembers = useCallback(
+    async (path: string, key: string) => {
+      const r = await api<Record<string, (ApiMember & { reasons?: string[]; score?: number })[]>>(path);
+      const list = r[key] ?? [];
+      absorb(list);
+      return list.map((a) => ({ ...toMember(a, membersRef.current[a.id]), reasons: a.reasons, score: a.score }));
+    },
+    [absorb],
+  );
+
+  /** A search on the server (it counts against the free daily allowance). The people found join the list. */
+  const searchMembers = useCallback(
+    async (q: Record<string, string | number | boolean | undefined>): Promise<SearchAllowance> => {
+      const r = await api<{ members: ApiMember[]; searches: SearchAllowance }>("/api/discover", { query: q });
+      absorb(r.members);
+      return r.searches;
+    },
+    [absorb],
+  );
+
   const members = useMemo(() => Object.values(memberMap), [memberMap]);
   const memberById = useCallback((id: string) => membersRef.current[id] ?? memberMap[id], [memberMap]);
 
@@ -687,6 +802,10 @@ export function LiveAppDataProvider({ children }: { children: ReactNode }) {
       togglePostLike,
       addComment,
       canSee,
+      chatInfo,
+      openChat,
+      searchMembers,
+      loadMembers,
       decisions,
       likeMember,
       passMember,
@@ -696,7 +815,7 @@ export function LiveAppDataProvider({ children }: { children: ReactNode }) {
       members, memberById, sendTyping, loadComments, loadMemberMoments, liked, toggleLike, conn, likeMember, declineRequest, blocked, block, unblock,
       threads, unread, markRead, send, updateMessage, typing, incoming, notifications, markAllNotificationsRead, aiCredits, spendAiCredit,
       profile, setProfile, privacy, setPrivacy, posts, addPost, deletePost, setPostAudience, likedPosts, togglePostLike, addComment, canSee,
-      decisions, passMember, resetDecisions,
+      chatInfo, openChat, searchMembers, loadMembers, decisions, passMember, resetDecisions,
     ],
   );
 

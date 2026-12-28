@@ -19,6 +19,20 @@ export type Member = {
   prompts: { q: string; a: string }[];
   art: number[]; // photo seeds, see lib/photos.ts (first = main photo)
   privateCount: number;
+  // Optional profile details (registration stages 3–5)
+  profileType?: "single" | "couple" | "group";
+  shared?: { name: string; kind: "couple" | "group"; description?: string; members: { id: string; name: string }[] } | null;
+  gender?: string | null;
+  relationshipStatus?: string | null;
+  orientation?: string | null; // only when they chose to show it
+  languages?: string[];
+  connectionTypes?: string[];
+  /** Paid to appear first (in-app ad) */
+  sponsored?: boolean;
+  /** Chat host: paid chats, price per message in credits */
+  isHost?: boolean;
+  hostPrice?: number;
+  hostHeadline?: string;
 };
 
 export const members: Member[] = [
@@ -108,6 +122,27 @@ export const members: Member[] = [
   },
 ];
 
+// Demo extras: a sponsored profile, a couple, and three chat hosts.
+const extras: Record<string, Partial<Member>> = {
+  m1: { gender: "man", connectionTypes: ["Dating", "Social networking"], languages: ["English"] },
+  m2: { gender: "woman", connectionTypes: ["Dating", "Friendship"], languages: ["English", "Spanish"], isHost: true, hostPrice: 8, hostHeadline: "Karaoke queen & brilliant listener" },
+  m3: { gender: "woman", connectionTypes: ["Dating", "Friendship"], languages: ["English", "Hindi"] },
+  m4: { gender: "man", connectionTypes: ["Dating", "Lifestyle networking"], sponsored: true, languages: ["English", "French"] },
+  m5: { gender: "woman", connectionTypes: ["Dating", "Romantic relationship"], languages: ["English", "Arabic"] },
+  m6: {
+    profileType: "couple",
+    connectionTypes: ["Couple connections", "Friendship"],
+    shared: { name: "Tom & Sam", kind: "couple", description: "Brighton couple who love the beach, board games and meeting new friends.", members: [{ id: "m6", name: "Tom" }, { id: "m6b", name: "Sam" }] },
+  },
+  m7: { gender: "woman", connectionTypes: ["Friendship", "Social networking"], languages: ["English", "Gaelic"] },
+  m8: { gender: "man", connectionTypes: ["Dating"], languages: ["English", "Welsh"] },
+  m9: { gender: "woman", connectionTypes: ["Dating", "Romantic relationship"], languages: ["English"] },
+  m10: { gender: "man", connectionTypes: ["Friendship", "Social networking"], isHost: true, hostPrice: 6, hostHeadline: "Footy, films and a good laugh" },
+  m11: { gender: "woman", connectionTypes: ["Dating", "Friendship"], isHost: true, hostPrice: 12, hostHeadline: "Life coach energy, zero judgement" },
+  m12: { gender: "man", connectionTypes: ["Dating", "Lifestyle networking"], languages: ["English", "Yoruba"] },
+};
+for (const m of members) Object.assign(m, { profileType: "single", languages: ["English"], ...extras[m.id] });
+
 export const memberById = (id: string) => members.find((m) => m.id === id);
 
 export type Message = {
@@ -119,6 +154,9 @@ export type Message = {
   status?: "sent" | "delivered" | "read";
   request?: "pending" | "accepted" | "declined";
   photo?: { seed: number; state: "scanning" | "ready" | "viewed" | "expired"; expiresIn: string };
+  /** Paid chat: credits this message cost, and whether they're held, paid to the host, or refunded */
+  credits?: number;
+  settled?: "held" | "paid" | "refunded";
 };
 
 export const initialThreads: Record<string, Message[]> = {

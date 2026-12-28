@@ -13,7 +13,12 @@ import {
   type Member,
   type Message,
 } from "@/lib/mock/data";
-import { DEMO } from "@/lib/api/client";
+import { DEMO, HttpError } from "@/lib/api/client";
+import { isPremium, readSession } from "@/lib/auth/session";
+import { demoStore, saveDemo } from "@/lib/platform/demo";
+import { demoModerate } from "@/lib/platform/moderation";
+import { demoSpendCredits } from "@/lib/platform/payments";
+import { useToast } from "../ui/Toast";
 import { readOnboarding } from "@/lib/onboarding";
 import { LiveAppDataProvider } from "./LiveAppData";
 import type { Scene } from "./MomentArt";
@@ -48,6 +53,16 @@ export type Privacy = {
 };
 
 export type Notification = { id: string; kind: string; memberId: string; text: string; at: string; read: boolean };
+
+/** How a conversation started: a match, a reply to an ad, or a paid chat with a host. */
+export type ChatInfo = { source: "match" | "listing" | "host"; pricePerMessage?: number | null; listingTitle?: string | null; payer?: boolean };
+export type SearchAllowance = { unlimited: boolean; remaining: number | null; daily: number };
+
+/** Paid chats and limits raise this event so any screen can offer a top-up / upgrade. */
+export const PAYWALL_EVENT = "sorevya:paywall";
+export function raisePaywall(code: string, message: string) {
+  window.dispatchEvent(new CustomEvent(PAYWALL_EVENT, { detail: { code, message } }));
+}
 
 export type Ctx = {
   /** true when talking to the real API */
@@ -90,6 +105,14 @@ export type Ctx = {
   togglePostLike: (id: string) => void;
   addComment: (postId: string, text: string) => void;
   canSee: (post: Post) => boolean;
+  // Conversations that didn't start from a match (ads, paid chats)
+  chatInfo: Record<string, ChatInfo>;
+  /** Show a conversation started elsewhere (an ad reply or a paid chat). Live: pass the matchId the API returned. */
+  openChat: (m: Member, info: ChatInfo, opts?: { matchId?: string; firstMessage?: string }) => void;
+  /** Count a search (free: 3 a day). Live: runs it on the server and adds the people it finds. Throws 402 search_limit. */
+  searchMembers: (q: Record<string, string | number | boolean | undefined>) => Promise<SearchAllowance>;
+  /** Live: fetch a list of member cards from the API (e.g. /api/hosts → "hosts") and add them to the cache. */
+  loadMembers: (path: string, key: string) => Promise<(Member & { reasons?: string[]; score?: number })[]>;
   // Find your match
   decisions: Record<string, "liked" | "passed">;
   likeMember: (id: string) => Promise<boolean>; // true = it's a match
@@ -152,6 +175,8 @@ function DemoAppDataProvider({ children }: { children: ReactNode }) {
   const [posts, setPosts] = useState<Post[]>(postsSeed);
   const [likedPosts, setLikedPosts] = useState<Set<string>>(new Set(["p4"]));
   const [decisions, setDecisions] = useState<Record<string, "liked" | "passed">>({});
+  const [chatInfo, setChatInfo] = useState<Record<string, ChatInfo>>({});
+  const toast = useToast();
 
   // POST /api/likes/:id
   const toggleLike = useCallback((id: string) => {
@@ -200,23 +225,77 @@ function DemoAppDataProvider({ children }: { children: ReactNode }) {
     setThreads((t) => ({ ...t, [threadId]: (t[threadId] ?? []).map((m) => (m.id === msgId ? { ...m, ...patch } : m)) }));
   }, []);
 
-  // POST /api/threads/:id/messages (realtime via WebSocket)
-  const send = useCallback((id: string, msg: Omit<Message, "id" | "from" | "at">) => {
-    const mine: Message = { ...msg, id: uid(), from: "me", at: now(), status: "sent" };
-    setThreads((t) => ({ ...t, [id]: [...(t[id] ?? []), mine] }));
-    // Simulated delivery, read receipt and reply
-    setTimeout(() => setThreads((t) => ({ ...t, [id]: (t[id] ?? []).map((m) => (m.id === mine.id ? { ...m, status: "delivered" } : m)) })), 700);
-    if (msg.kind === "text" || msg.kind === "photo") {
-      setTimeout(() => {
-        setThreads((t) => ({ ...t, [id]: (t[id] ?? []).map((m) => (m.id === mine.id ? { ...m, status: "read" } : m)) }));
-        setTyping((ty) => ({ ...ty, [id]: true }));
-      }, 1500);
-      setTimeout(() => {
-        setTyping((ty) => ({ ...ty, [id]: false }));
-        const text = cannedReplies[Math.floor(Math.random() * cannedReplies.length)];
-        setThreads((t) => ({ ...t, [id]: [...(t[id] ?? []), { id: uid(), from: "them", kind: "text", text, at: now() }] }));
-      }, 3800);
-    }
+  // POST /api/conversations/:id/messages (realtime via WebSocket)
+  const send = useCallback(
+    (id: string, msg: Omit<Message, "id" | "from" | "at">) => {
+      const info = chatInfo[id];
+      let paid: number | undefined;
+      if (msg.kind === "text" && msg.text) {
+        try {
+          // Sorevya AI moderation (same rules as the server), then paid chats hold credits until the host replies
+          demoModerate(msg.text, info?.source === "host" ? "paid_chat" : "message");
+          if (info?.source === "host" && info.payer && info.pricePerMessage) {
+            demoSpendCredits(info.pricePerMessage);
+            paid = info.pricePerMessage;
+          }
+        } catch (e) {
+          if (e instanceof HttpError && (e.code === "no_credits" || e.code === "spend_cap")) raisePaywall(e.code, e.message);
+          else toast({ tone: "error", title: e instanceof HttpError ? e.message : "Couldn't send that." });
+          return;
+        }
+      }
+      const mine: Message = { ...msg, id: uid(), from: "me", at: now(), status: "sent", ...(paid ? { credits: paid, settled: "held" as const } : {}) };
+      setThreads((t) => ({ ...t, [id]: [...(t[id] ?? []), mine] }));
+      // Simulated delivery, read receipt and reply
+      setTimeout(() => setThreads((t) => ({ ...t, [id]: (t[id] ?? []).map((m) => (m.id === mine.id ? { ...m, status: "delivered" } : m)) })), 700);
+      if (msg.kind === "text" || msg.kind === "photo") {
+        setTimeout(() => {
+          setThreads((t) => ({ ...t, [id]: (t[id] ?? []).map((m) => (m.id === mine.id ? { ...m, status: "read" } : m)) }));
+          setTyping((ty) => ({ ...ty, [id]: true }));
+        }, 1500);
+        setTimeout(() => {
+          setTyping((ty) => ({ ...ty, [id]: false }));
+          const text = cannedReplies[Math.floor(Math.random() * cannedReplies.length)];
+          // The host answered: held credits are now paid to them
+          setThreads((t) => ({
+            ...t,
+            [id]: [...(t[id] ?? []).map((m) => (m.settled === "held" ? { ...m, settled: "paid" as const } : m)), { id: uid(), from: "them", kind: "text", text, at: now() }],
+          }));
+        }, 3800);
+      }
+    },
+    [chatInfo, toast],
+  );
+
+  const openChat = useCallback((m: Member, info: ChatInfo, opts: { firstMessage?: string } = {}) => {
+    setChatInfo((c) => ({ ...c, [m.id]: info }));
+    setThreads((t) => {
+      const intro: Message[] = t[m.id]?.length
+        ? []
+        : [
+            {
+              id: uid(),
+              from: "them",
+              kind: "system",
+              text:
+                info.source === "host"
+                  ? `Paid chat with ${m.name}: each message you send costs ${info.pricePerMessage} credits. Unanswered messages are refunded after 48 hours.`
+                  : `About the ad "${info.listingTitle}"`,
+              at: now(),
+            },
+          ];
+      const first: Message[] = opts.firstMessage ? [{ id: uid(), from: "me", kind: "text", text: opts.firstMessage, at: now(), status: "delivered" }] : [];
+      return { ...t, [m.id]: [...(t[m.id] ?? []), ...intro, ...first] };
+    });
+  }, []);
+
+  const searchMembers = useCallback(async (): Promise<SearchAllowance> => {
+    const daily = 3;
+    if (isPremium(readSession())) return { unlimited: true, remaining: null, daily };
+    const s = demoStore();
+    if (s.searches.used >= daily) throw new HttpError(`Free members get ${daily} searches a day. Go Premium for unlimited searches, or try again tomorrow.`, 402, "search_limit");
+    saveDemo((x) => (x.searches.used += 1));
+    return { unlimited: false, remaining: daily - demoStore().searches.used, daily };
   }, []);
 
   const markAllNotificationsRead = useCallback(() => setNotifications((n) => n.map((x) => ({ ...x, read: true }))), []);
@@ -318,12 +397,16 @@ function DemoAppDataProvider({ children }: { children: ReactNode }) {
       togglePostLike,
       addComment,
       canSee,
+      chatInfo,
+      openChat,
+      searchMembers,
+      loadMembers: async () => [],
       decisions,
       likeMember,
       passMember,
       resetDecisions,
     }),
-    [liked, toggleLike, conn, connect, acceptRequest, declineRequest, blocked, block, unblock, threads, unread, markRead, send, updateMessage, typing, notifications, markAllNotificationsRead, aiCredits, spendAiCredit, profile, privacy, posts, addPost, deletePost, setPostAudience, likedPosts, togglePostLike, addComment, canSee, decisions, likeMember, passMember, resetDecisions],
+    [liked, toggleLike, conn, connect, acceptRequest, declineRequest, blocked, block, unblock, threads, unread, markRead, send, updateMessage, typing, notifications, markAllNotificationsRead, aiCredits, spendAiCredit, profile, privacy, posts, addPost, deletePost, setPostAudience, likedPosts, togglePostLike, addComment, canSee, chatInfo, openChat, searchMembers, decisions, likeMember, passMember, resetDecisions],
   );
 
   return <AppDataCtx.Provider value={value}>{children}</AppDataCtx.Provider>;

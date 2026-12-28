@@ -2,7 +2,9 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { api, DEMO } from "@/lib/api/client";
 import type { Member } from "@/lib/mock/data";
+import { GENDERS, label, ORIENTATIONS, RELATIONSHIP_STATUSES } from "@/lib/platform/setup";
 import { BadgeCheck, Ban, Check, Flag, Heart, ImageLock, MapPin, MessageCircle, Sparkles, Users } from "../icons";
 import { Modal } from "../ui/Modal";
 import { useToast } from "../ui/Toast";
@@ -62,21 +64,33 @@ export function MemberCard({ m, onOpen, index = 0 }: { m: Member; onOpen: () => 
       </div>
       <div className="absolute inset-0 bg-gradient-to-t from-plum-950 via-plum-950/30 to-transparent" />
       <div className="absolute left-3 right-3 top-3 flex items-start justify-between">
-        <span className="flex items-center gap-1 rounded-full bg-plum-950/60 px-2.5 py-1 text-[11px] font-semibold text-cream-100 backdrop-blur">
-          <MapPin size={12} className="text-gold-300" /> ~{m.miles} mi
+        <span className="flex flex-col items-start gap-1">
+          <span className="flex items-center gap-1 rounded-full bg-plum-950/60 px-2.5 py-1 text-[11px] font-semibold text-cream-100 backdrop-blur">
+            <MapPin size={12} className="text-gold-300" /> ~{m.miles} mi
+          </span>
+          {m.sponsored && <span className="rounded-full bg-gold-300 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-plum-950">Sponsored</span>}
+          {m.profileType && m.profileType !== "single" && (
+            <span className="rounded-full bg-royal-500/80 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-cream-50">{m.profileType}</span>
+          )}
+          {m.isHost && <span className="rounded-full bg-emerald-500/85 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-plum-950">Paid chat</span>}
         </span>
         <LikeButton id={m.id} className="h-9 w-9" />
       </div>
       <div className="absolute inset-x-0 bottom-0 p-4">
         <div className="flex items-center gap-1.5">
           <h3 className="truncate font-display text-xl font-semibold text-cream-50">
-            {m.name}, <span className="font-sans text-lg font-medium">{m.age}</span>
+            {m.shared?.name ?? m.name}
+            {!m.shared && (
+              <>
+                , <span className="font-sans text-lg font-medium">{m.age}</span>
+              </>
+            )}
           </h3>
           {m.verified && <BadgeCheck size={18} className="shrink-0 text-gold-300" aria-label="Verified" />}
         </div>
         <p className="mt-0.5 flex items-center gap-1.5 text-xs text-cream-300">
           {m.online ? <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" /> : null}
-          {m.online ? "Online now" : `${m.area}, ${m.city}`}
+          {m.online ? "Online now" : [m.area, m.city].filter(Boolean).join(", ")}
         </p>
         <div className="mt-2.5 flex flex-wrap gap-1 opacity-90 transition-all duration-500 sm:max-h-0 sm:opacity-0 sm:group-hover:max-h-20 sm:group-hover:opacity-100">
           {m.interests.slice(0, 3).map((t) => (
@@ -90,7 +104,21 @@ export function MemberCard({ m, onOpen, index = 0 }: { m: Member; onOpen: () => 
   );
 }
 
-const reasons = ["Fake profile or scam", "Under 18", "Harassment or hate", "Explicit image on public profile", "Shared my image without consent", "Spam or selling", "Something else"];
+/** Report reasons → the API's codes (backend/src/routes/safety.ts). */
+const REASONS: [string, string][] = [
+  ["Fake profile or scam", "fake"],
+  ["Under 18", "under_18"],
+  ["Threats or violent language", "violence"],
+  ["Harassment or hate", "harassment"],
+  ["Nudity or sexual content", "explicit_public"],
+  ["Selling sex or escorting", "sexual_services"],
+  ["Asking for money or payment outside Sorevya", "money"],
+  ["Shared my image without consent", "image_abuse"],
+  ["Spam or selling", "spam"],
+  ["Something else", "other"],
+];
+const reasons = REASONS.map(([r]) => r);
+const URGENT = new Set(["Shared my image without consent", "Under 18", "Threats or violent language"]);
 
 /** Report flow used from profiles, chats and images. */
 export function ReportDialog({ m, open, onClose, context = "profile" }: { m: Member; open: boolean; onClose: () => void; context?: "profile" | "message" | "image" }) {
@@ -101,13 +129,17 @@ export function ReportDialog({ m, open, onClose, context = "profile" }: { m: Mem
   const [details, setDetails] = useState("");
 
   const submit = () => {
-    // POST /api/reports { target, context, reason, details }
+    const code = REASONS.find(([r]) => r === reason)?.[1] ?? "other";
+    if (!DEMO)
+      api("/api/reports", { body: { userId: m.id, kind: context === "message" ? "message" : context === "image" ? "photo" : "profile", reason: code, details, alsoBlock: false } }).catch(() =>
+        toast({ tone: "error", title: "Couldn't send the report. Try again." }),
+      );
     if (alsoBlock) block(m.id);
     onClose();
     toast({
       tone: "success",
       title: "Report sent",
-      body: reason === "Shared my image without consent" || reason === "Under 18" ? "This is being treated as urgent. Our team will act quickly." : "Thank you. Our moderators will review it.",
+      body: reason && URGENT.has(reason) ? "This is being treated as urgent. Our team will act quickly." : "Thank you. Our moderators will review it.",
     });
     setReason(null);
     setDetails("");
@@ -155,6 +187,20 @@ export function ReportDialog({ m, open, onClose, context = "profile" }: { m: Mem
   );
 }
 
+/** Gender, relationship status, orientation (only if they chose to show it), languages and connection types. */
+function MemberDetails({ m }: { m: Member }) {
+  const facts = [label(GENDERS, m.gender), label(RELATIONSHIP_STATUSES, m.relationshipStatus), label(ORIENTATIONS, m.orientation)].filter(Boolean);
+  const langs = (m.languages ?? []).filter((l) => l !== "English");
+  if (!facts.length && !langs.length && !m.connectionTypes?.length) return null;
+  return (
+    <dl className="mt-4 space-y-1.5 text-sm">
+      {facts.length > 0 && <dd className="text-cream-200">{facts.join(" · ")}</dd>}
+      {langs.length > 0 && <dd className="text-cream-300">Speaks {["English", ...langs].join(", ")}</dd>}
+      {!!m.connectionTypes?.length && <dd className="text-cream-300">Open to: {m.connectionTypes.join(", ").toLowerCase()}</dd>}
+    </dl>
+  );
+}
+
 /** Full member profile in a sheet / dialog. */
 export function ProfileSheet({ m, onClose }: { m: Member | null; onClose: () => void }) {
   const toast = useToast();
@@ -195,12 +241,32 @@ export function ProfileSheet({ m, onClose }: { m: Member | null; onClose: () => 
             </div>
             <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-cream-300">
               <span className="flex items-center gap-1">
-                <MapPin size={14} className="text-gold-300" /> {m.area}, {m.city} · ~{m.miles} mi
+                <MapPin size={14} className="text-gold-300" /> {[m.area, m.city].filter(Boolean).join(", ")} · ~{m.miles} mi
               </span>
               <span className={m.online ? "text-emerald-300" : ""}>{m.lastActive}</span>
             </p>
 
+            {(m.sponsored || m.shared || m.isHost) && (
+              <div className="mt-3 flex flex-wrap gap-1.5">
+                {m.sponsored && <span className="rounded-full bg-gold-300 px-2.5 py-0.5 text-[11px] font-bold text-plum-950">Sponsored</span>}
+                {m.shared && (
+                  <span className="rounded-full bg-royal-500/70 px-2.5 py-0.5 text-[11px] font-bold text-cream-50">
+                    {m.shared.kind === "couple" ? "Couple" : "Group"}: {m.shared.name}
+                  </span>
+                )}
+                {m.isHost && <span className="rounded-full bg-emerald-500/85 px-2.5 py-0.5 text-[11px] font-bold text-plum-950">Chat host · {m.hostPrice} credits a message</span>}
+              </div>
+            )}
+            {m.shared && (
+              <div className="mt-4 rounded-2xl border border-royal-300/25 bg-royal-500/10 p-4 text-sm">
+                {m.shared.description && <p className="text-cream-100">{m.shared.description}</p>}
+                <p className="mt-1.5 text-xs text-cream-300">
+                  Linked members (each verified): {m.shared.members.map((x) => x.name).join(", ")}
+                </p>
+              </div>
+            )}
             <p className="mt-5 text-[15px] leading-relaxed text-cream-100">{m.bio}</p>
+            <MemberDetails m={m} />
 
             <div className="mt-5 space-y-3">
               {m.prompts.map((p) => (
@@ -279,6 +345,14 @@ export function ProfileSheet({ m, onClose }: { m: Member | null; onClose: () => 
                     </>
                   )}
                 </button>
+              )}
+              {m.isHost && state !== "connected" && (
+                <Link
+                  href={`/app/hosts?chat=${m.id}`}
+                  className="col-span-2 flex h-11 items-center justify-center gap-2 rounded-full border border-emerald-400/50 text-sm font-semibold text-emerald-200 hover:bg-emerald-400/10"
+                >
+                  <MessageCircle size={16} /> Paid chat · {m.hostPrice} credits a message
+                </Link>
               )}
               <Link href={`/app/ai?tool=openers&m=${m.id}`} className="flex h-11 items-center justify-center gap-2 rounded-full border border-royal-300/40 text-sm font-semibold text-royal-200 hover:bg-royal-500/10">
                 <Sparkles size={16} /> AI opener

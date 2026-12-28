@@ -54,12 +54,11 @@ export const billingCycles: { id: BillingCycle; label: string; months: number; n
 ];
 
 /**
- * Premium prices in GBP, VAT inclusive, per billing period.
- * TODO(client): set real prices. While null, the page shows
- * "Pricing announced at launch" instead of a figure.
+ * Premium prices in GBP, VAT inclusive, per billing period (registration document: Individual £14.99/month,
+ * Couple / Group £19.99/month). Longer periods: null shows "Pricing announced at launch" until they're set.
  */
 export const premiumPricing: Record<BillingCycle, number | null> = {
-  monthly: null,
+  monthly: 14.99,
   quarterly: null,
   annual: null,
 };
@@ -72,8 +71,8 @@ export const plans = {
     features: [
       "Your own verified profile",
       "Age verification & verified badge",
-      "Search and distance-based discovery",
-      "Join communities, posts & listings",
+      "3 searches a day, plus Sorevya AI match suggestions",
+      "Join communities and post on the Board (2 ads)",
       "Private messaging with your connections",
       "3 Sorevya AI suggestions a day",
     ],
@@ -83,6 +82,8 @@ export const plans = {
     blurb: "More reach, more control and unlimited Sorevya AI.",
     features: [
       "Everything in Free",
+      "Unlimited searches",
+      "Couple / Group Premium £19.99/month covers every linked member",
       "Unlimited Sorevya AI",
       "Advanced filters & saved searches",
       "Unlimited connection requests",
@@ -102,7 +103,7 @@ export const faqs: { q: string; a: string; category: FaqCategory; featured?: boo
     category: "General",
     featured: true,
     q: "Who can join Sorevya?",
-    a: "Sorevya is for single adults aged 18 and over in the United Kingdom. Every account belongs to one person, and every member verifies their age before using private features.",
+    a: "Sorevya is for adults aged 18 and over. Singles, couples and groups are welcome: every adult has their own account and passes the age check, and couples or groups link their accounts to a shared profile. You can only chat with members who live in the same country as you.",
   },
   {
     category: "General",

@@ -11,6 +11,7 @@ import {
   BadgeCheck,
   Ban,
   Check,
+  Coins,
   Flag,
   ImageLock,
   Lock,
@@ -145,7 +146,7 @@ function lastPreview(msgs: Message[]) {
 }
 
 function ThreadList({ ids, selected, onOpen }: { ids: string[]; selected: string | null; onOpen: (id: string) => void }) {
-  const { threads, unread, typing, memberById } = useAppData();
+  const { threads, unread, typing, memberById, chatInfo } = useAppData();
   if (!ids.length) return <p className="p-6 text-center text-sm text-cream-500">No chats yet. Connect with someone in Discover to start talking.</p>;
   return (
     <ul className="space-y-1">
@@ -167,6 +168,8 @@ function ThreadList({ ids, selected, onOpen }: { ids: string[]; selected: string
                 <span className="flex items-center gap-1.5">
                   <span className={`truncate font-semibold ${n ? "text-cream-50" : "text-cream-100"}`}>{m.name}</span>
                   {m.verified && <BadgeCheck size={14} className="shrink-0 text-gold-300" />}
+                  {chatInfo[id]?.source === "host" && <span className="shrink-0 rounded-full bg-emerald-400/15 px-1.5 text-[10px] font-bold text-emerald-300">PAID</span>}
+                  {chatInfo[id]?.source === "listing" && <span className="shrink-0 rounded-full bg-royal-500/25 px-1.5 text-[10px] font-bold text-royal-200">AD</span>}
                   <span className="ml-auto shrink-0 text-[11px] text-cream-500">{msgs[msgs.length - 1]?.at.replace(/^(Today|Yesterday) /, "")}</span>
                 </span>
                 <span className="mt-0.5 flex items-center gap-2">
@@ -243,8 +246,9 @@ const PUSHY = /(send (me )?(pics|photos|nudes)|show me|why (aren'?t|won'?t) you|
 function Thread({ m, onBack, initialDraft }: { m: Member; onBack: () => void; initialDraft: string }) {
   const session = useSession();
   const toast = useToast();
-  const { threads, send, markRead, typing, updateMessage, block, aiCredits, spendAiCredit, sendTyping } = useAppData();
+  const { threads, send, markRead, typing, updateMessage, block, aiCredits, spendAiCredit, sendTyping, chatInfo } = useAppData();
   const msgs = useMemo(() => threads[m.id] ?? [], [threads, m.id]);
+  const info = chatInfo[m.id];
   const [text, setText] = useState(initialDraft);
   const [ai, setAi] = useState(false);
   const [menu, setMenu] = useState(false);
@@ -313,7 +317,7 @@ function Thread({ m, onBack, initialDraft }: { m: Member; onBack: () => void; in
               <span className="truncate">{m.name}</span> {m.verified && <BadgeCheck size={15} className="shrink-0 text-gold-300" />}
             </span>
             <span className={`block truncate text-xs ${typing[m.id] ? "text-gold-300" : m.online ? "text-emerald-300" : "text-cream-500"}`}>
-              {typing[m.id] ? "typing…" : m.lastActive}
+              {typing[m.id] ? "typing…" : info?.source === "host" ? `Paid chat · ${info.pricePerMessage ?? "?"} credits a message` : info?.source === "listing" ? `Ad: ${info.listingTitle ?? ""}` : m.lastActive}
             </span>
           </span>
         </button>
@@ -367,6 +371,24 @@ function Thread({ m, onBack, initialDraft }: { m: Member; onBack: () => void; in
 
       {/* Messages */}
       <div ref={scroller} className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-3 py-5 sm:px-6">
+        {info?.source === "host" && (
+          <div className="mx-auto flex max-w-md items-start gap-2.5 rounded-2xl border border-emerald-400/30 bg-emerald-400/[0.07] p-3 text-xs leading-relaxed text-cream-200">
+            <Coins size={16} className="mt-px shrink-0 text-emerald-300" />
+            <span>
+              {info.payer ? (
+                <>
+                  <strong>Paid chat.</strong> Each message you send costs {info.pricePerMessage} credits ({session?.credits ?? 0} left). Messages that aren&apos;t answered within 48 hours are refunded.
+                  Sexual content and payments outside Sorevya aren&apos;t allowed.{" "}
+                  <Link href="/app/wallet" className="font-semibold text-emerald-300 hover:underline">Wallet</Link>
+                </>
+              ) : (
+                <>
+                  <strong>You&apos;re hosting this chat.</strong> You earn when you reply. Keep it friendly; sexual content and off-app payments are blocked.
+                </>
+              )}
+            </span>
+          </div>
+        )}
         <div className="mx-auto flex max-w-md items-start gap-2.5 rounded-2xl border border-gold-300/20 bg-gold-300/[0.05] p-3 text-xs leading-relaxed text-cream-300">
           <ShieldCheck size={16} className="mt-px shrink-0 text-gold-300" />
           <span>
@@ -583,6 +605,11 @@ function Bubble({ msg, m, index, onView }: { msg: Message; m: Member; index: num
       >
         <p className="whitespace-pre-wrap break-words">{msg.text}</p>
         <p className={`mt-0.5 flex items-center justify-end gap-1 text-[10.5px] ${mine ? "text-plum-950/60" : "text-cream-500"}`}>
+          {!!msg.credits && (
+            <span className="mr-1 rounded-full bg-plum-950/15 px-1.5 font-semibold">
+              {msg.credits} cr · {msg.settled === "held" ? "waiting for a reply" : msg.settled === "refunded" ? "refunded" : "paid"}
+            </span>
+          )}
           {msg.at.replace(/^(Today|Yesterday|Mon|Sun) /, "")} {mine && <Ticks status={msg.status} />}
         </p>
       </div>
