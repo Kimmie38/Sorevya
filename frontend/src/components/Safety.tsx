@@ -52,7 +52,7 @@ export function SafetyTeaser() {
                     Freedom works best when you feel <span className="text-gradient-gold">safe</span>
                   </>
                 }
-                body="We built Sorevya around the UK's online safety and data protection standards, so you can explore with confidence."
+                body="We built Sorevya around strict online safety and data protection standards, so you can explore with confidence wherever you are."
               />
               <div className="mt-8 flex flex-col gap-3 sm:flex-row lg:flex-col xl:flex-row">
                 <Link

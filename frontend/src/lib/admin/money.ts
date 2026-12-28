@@ -74,17 +74,17 @@ const demo = {
     { id: "f3", kind: "risky_checkout", severity: "medium", detail: { flags: ["new_account", "country_mismatch", "many_today"], score: 60 }, status: "open", createdAt: ago(9), userId: "u5", userName: "Sam", userEmail: "sam@example.com", userStatus: "active", joinedAt: ago(10), paidPayments: 0, isHost: false },
   ] as FraudFlag[],
   payouts: [
-    { id: "po1", amountPence: 8_420, status: "review", riskFlags: ["first_payout"], createdAt: ago(4), userName: "Ruby", userEmail: "ruby@example.com", joinedAt: ago(4000), payers: 11, lifetime: 8_420 },
-    { id: "po2", amountPence: 52_300, status: "review", riskFlags: ["large", "single_payer", "new_payers"], createdAt: ago(10), userName: "Kai", userEmail: "kai@example.com", joinedAt: ago(500), payers: 1, lifetime: 52_300 },
+    { id: "po1", amountPence: 8_420, status: "review", riskFlags: ["first_payout"], createdAt: ago(4), userName: "Ifeoma", userEmail: "ifeoma@example.com", joinedAt: ago(4000), payers: 11, lifetime: 8_420 },
+    { id: "po2", amountPence: 52_300, status: "review", riskFlags: ["large", "single_payer", "new_payers"], createdAt: ago(10), userName: "Kwame", userEmail: "kwame@example.com", joinedAt: ago(500), payers: 1, lifetime: 52_300 },
   ] as Payout[],
   hosts: [
-    { userId: "h1", userName: "Ruby", userEmail: "ruby@example.com", enabled: true, status: "active", pricePerMessage: 12, headline: "Life coach energy, zero judgement", payoutsEnabled: true, lifetime: 8_420, reports30d: 0 },
-    { userId: "h2", userName: "Kai", userEmail: "kai@example.com", enabled: true, status: "active", pricePerMessage: 6, headline: "Footy, films and a good laugh", payoutsEnabled: true, lifetime: 52_300, reports30d: 2 },
+    { userId: "h1", userName: "Ifeoma", userEmail: "ifeoma@example.com", enabled: true, status: "active", pricePerMessage: 12, headline: "Life coach energy, zero judgement", payoutsEnabled: true, lifetime: 8_420, reports30d: 0 },
+    { userId: "h2", userName: "Kwame", userEmail: "kwame@example.com", enabled: true, status: "active", pricePerMessage: 6, headline: "Footy, films and a good laugh", payoutsEnabled: true, lifetime: 52_300, reports30d: 2 },
     { userId: "h3", userName: "Maya", userEmail: "maya@example.com", enabled: true, status: "active", pricePerMessage: 8, headline: "Karaoke queen & brilliant listener", payoutsEnabled: false, lifetime: 1_260, reports30d: 0 },
   ] as AdminHost[],
   communities: [
-    { id: "c2", name: "Weekend Walkers UK", description: "Gentle hikes and pub lunches.", topic: "Fitness", privacy: "public", country: "GB", status: "active", ownerName: "Nia", members: 486, messages7d: 312, openReports: 0 },
-    { id: "c1", name: "London Foodies", description: "Supper clubs and street food.", topic: "Food & drink", privacy: "public", country: "GB", status: "active", ownerName: "Leo", members: 214, messages7d: 188, openReports: 1 },
+    { id: "c2", name: "Weekend Walkers", description: "Gentle hikes and good food.", topic: "Fitness", privacy: "public", country: "GB", status: "active", ownerName: "Zainab", members: 486, messages7d: 312, openReports: 0 },
+    { id: "c1", name: "Lagos Foodies", description: "Suya spots and supper clubs.", topic: "Food & drink", privacy: "public", country: "NG", status: "active", ownerName: "Tunde", members: 214, messages7d: 188, openReports: 1 },
     { id: "c3", name: "Couples' Social Club", description: "Couples meeting couples.", topic: "Couples", privacy: "private", country: "GB", status: "active", ownerName: "Tom", members: 92, messages7d: 40, openReports: 0 },
   ] as AdminCommunity[],
 };

@@ -161,7 +161,7 @@ export function AuthFlip({ initial }: { initial: Mode }) {
               </Item>
               <Item i={1}>
                 <p className={`mt-2 max-w-[13rem] text-sm text-cream-100/85 md:mt-4 md:text-[15px] ${isLogin ? "md:ml-auto" : ""}`}>
-                  {isLogin ? "Good to see you again. Your people are waiting." : "Join the UK's verified community for open-minded adults."}
+                  {isLogin ? "Good to see you again. Your people are waiting." : "Join the verified community for open-minded adults, wherever you are."}
                 </p>
               </Item>
             </div>
@@ -328,7 +328,16 @@ function RegisterPane({ onSwitch }: { onSwitch: () => void }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
-  const [country, setCountry] = useState("GB");
+  const [country, setCountry] = useState("");
+  // Best guess from the browser's region; the member picks their real country of residence.
+  useEffect(() => {
+    try {
+      const r = new Intl.Locale(navigator.language).maximize().region;
+      if (r && /^[A-Z]{2}$/.test(r) && countries().some((c) => c.code === r)) setCountry((c) => c || r);
+    } catch {
+      /* leave it for them to choose */
+    }
+  }, []);
   const [dob, setDob] = useState("");
   const [terms, setTerms] = useState(false);
   const [privacy, setPrivacy] = useState(false);
@@ -440,7 +449,7 @@ function RegisterPane({ onSwitch }: { onSwitch: () => void }) {
       </Item>
       {error && <Alert>{error}</Alert>}
       <Item i={1}>
-        <LineSelect label="Country of residence" value={country} onChange={setCountry} error={show2("country")} options={countries().map((c) => ({ value: c.code, label: c.name }))} />
+        <LineSelect label="Country of residence" value={country} onChange={setCountry} error={show2("country")} options={[{ value: "", label: "Choose your country" }, ...countries().map((c) => ({ value: c.code, label: c.name }))]} />
       </Item>
       <Item i={2}>
         <LineField

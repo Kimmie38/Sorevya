@@ -37,8 +37,10 @@ import {
 import { createShared, getShared, inviteToShared, MAX_MEMBERS, removeSharedMember, type SharedProfile } from "@/lib/platform/shared";
 
 const CITIES = [
-  "London", "Manchester", "Birmingham", "Leeds", "Liverpool", "Bristol", "Glasgow", "Edinburgh", "Cardiff", "Belfast",
-  "Newcastle", "Sheffield", "Nottingham", "Leicester", "Brighton", "Southampton", "Oxford", "Cambridge", "York", "Bath",
+  "Lagos", "Abuja", "Port Harcourt", "Ibadan", "Kano", "Jos", "Enugu", "Benin City", "Kaduna", "Calabar",
+  "Accra", "Kumasi", "Nairobi", "Johannesburg", "Cape Town", "Kigali", "Cairo", "Dubai",
+  "London", "Manchester", "Birmingham", "Leeds", "Glasgow", "Dublin", "Paris", "Berlin", "Amsterdam",
+  "New York", "Houston", "Atlanta", "Toronto", "Los Angeles", "Sydney",
 ];
 
 /** Inputs here never offer the browser's saved entries (old names, emails, addresses). */
@@ -478,7 +480,7 @@ function MeetStep({ d, set }: StepProps) {
           </div>
         </div>
 
-        {/* Special-category data under UK GDPR: optional, explicit consent, can be withdrawn any time */}
+        {/* Special-category data under data protection law (e.g. UK/EU GDPR, Nigeria's NDPA): optional, explicit consent, can be withdrawn any time */}
         <div className="rounded-3xl border border-royal-300/25 bg-royal-500/[0.07] p-4 sm:p-5">
           <p className="flex items-center gap-2 text-sm font-semibold text-cream-50">
             <Lock size={15} className="text-royal-200" /> Sexual orientation <span className="text-xs font-normal text-cream-500">(optional)</span>

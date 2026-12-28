@@ -85,7 +85,7 @@ export function AuthShell({ children }: { children: ReactNode }) {
           </div>
         </div>
 
-        <p className="relative p-10 text-xs text-cream-500">Adults 18+ only · UK · Private by design</p>
+        <p className="relative p-10 text-xs text-cream-500">Adults 18+ only · Worldwide · Private by design</p>
       </aside>
 
       {/* Form side */}

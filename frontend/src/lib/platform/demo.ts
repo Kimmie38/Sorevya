@@ -73,23 +73,23 @@ function seed(): DemoStore {
     payments: [],
     boostUntil: null,
     listings: [
-      { id: "l1", area: "services", mode: "offering", category: "Photography", title: "Relaxed portrait shoots in Shoreditch", body: "Natural-light portraits for dating profiles and socials. An hour around the markets, 20 edited photos. Happy to chat through ideas first.", city: "London", priceText: "From £60", authorId: "m4", status: "live", sponsored: true, createdAt: ago(5), replies: 3 },
+      { id: "l1", area: "services", mode: "offering", category: "Photography", title: "Relaxed portrait shoots in Lekki", body: "Natural-light portraits for dating profiles and socials. An hour around the beach and markets, 20 edited photos. Happy to chat through ideas first.", city: "Lagos", priceText: "From ₦40,000", authorId: "m4", status: "live", sponsored: true, createdAt: ago(5), replies: 3 },
       { id: "l2", area: "services", mode: "offering", category: "Fitness & wellbeing", title: "Morning yoga in the park (beginners welcome)", body: "Small, friendly group sessions in Hyde Park on Saturdays at 8am. Bring a mat and good vibes.", city: "Leeds", priceText: "£8 a session", authorId: "m3", status: "live", sponsored: false, createdAt: ago(20), replies: 5 },
-      { id: "l3", area: "services", mode: "seeking", category: "Events & DJ", title: "Looking for a DJ for a 40th birthday", body: "Soul, Motown and a bit of 90s house. Saturday night in March, Nottingham city centre. Message me with your style and availability.", city: "Nottingham", priceText: null, authorId: "m12", status: "live", sponsored: false, createdAt: ago(28), replies: 2 },
-      { id: "l4", area: "services", mode: "offering", category: "Lessons & tutoring", title: "Salsa basics: two-hour taster", body: "Never danced before? Perfect. I'll get you through the basic steps and a couple of turns so you can enjoy the next social.", city: "Birmingham", priceText: "£15", authorId: "m5", status: "live", sponsored: false, createdAt: ago(50), replies: 7 },
+      { id: "l3", area: "services", mode: "seeking", category: "Events & DJ", title: "Looking for a DJ for a 40th birthday", body: "Afrobeats, highlife and a bit of 90s R&B. Saturday night in March, Ikeja. Message me with your style and availability.", city: "Lagos", priceText: null, authorId: "m12", status: "live", sponsored: false, createdAt: ago(28), replies: 2 },
+      { id: "l4", area: "services", mode: "offering", category: "Lessons & tutoring", title: "Salsa basics: two-hour taster", body: "Never danced before? Perfect. I'll get you through the basic steps and a couple of turns so you can enjoy the next social.", city: "Abuja", priceText: "£15", authorId: "m5", status: "live", sponsored: false, createdAt: ago(50), replies: 7 },
       { id: "l5", area: "casual", mode: "seeking", category: "Events & gigs", title: "Gig buddy for Fontaines D.C.?", body: "Got two tickets for Manchester in April and my friend dropped out. Looking for someone who actually likes the band!", city: "Manchester", priceText: null, authorId: "m2", status: "live", sponsored: false, createdAt: ago(3), replies: 4 },
       { id: "l6", area: "casual", mode: "offering", category: "Coffee & drinks", title: "Sunday coffee and a wander round the market", body: "New to Bristol and up for a relaxed Sunday coffee with whoever fancies it. Strictly good chat, no pressure.", city: "Bristol", priceText: null, authorId: "m1", status: "live", sponsored: false, createdAt: ago(9), replies: 6 },
-      { id: "l7", area: "casual", mode: "seeking", category: "Activity partner", title: "Hiking partner for the Pentlands", body: "Planning a few weekend walks before spring. Moderate pace, plenty of snack breaks.", city: "Edinburgh", priceText: null, authorId: "m9", status: "live", sponsored: false, createdAt: ago(40), replies: 1 },
+      { id: "l7", area: "casual", mode: "seeking", category: "Activity partner", title: "Hiking partner for Shere Hills", body: "Planning a few early-morning hikes this season. Moderate pace, plenty of snack breaks.", city: "Jos", priceText: null, authorId: "m9", status: "live", sponsored: false, createdAt: ago(40), replies: 1 },
       { id: "l8", area: "casual", mode: "offering", category: "Nights out", title: "Board-game night, couples and singles welcome", body: "We host a monthly games night in Kemptown. Snacks provided, competitive streak optional.", city: "Brighton", priceText: null, authorId: "m6", status: "live", sponsored: false, createdAt: ago(70), replies: 9 },
     ],
     communities: [
-      community("c1", "London Foodies", "Supper clubs, street-food crawls and the best new openings. Monthly meet-ups.", "Food & drink", "London", 214, [
-        ["m4", "Anyone tried the new Peruvian place on Redchurch Street?", 6],
-        ["m1", "Yes! Get the ceviche. Worth the queue.", 5],
+      community("c1", "Lagos Foodies", "Suya spots, supper clubs and the best new openings. Monthly meet-ups.", "Food & drink", "Lagos", 214, [
+        ["m4", "Anyone tried the new spot on Admiralty Way?", 6],
+        ["m7", "Yes! Get the asun. Worth the queue.", 5],
         ["m4", "Booking a table for 8 on Friday if people want in 🙌", 2],
       ]),
-      community("c2", "Weekend Walkers UK", "Gentle hikes, pub lunches and new friends. Every level welcome.", "Fitness", null, 486, [
-        ["m9", "Pentlands loop this Sunday, 10am at Flotterstone.", 20],
+      community("c2", "Weekend Walkers", "Gentle hikes, good food and new friends. Every level welcome.", "Fitness", null, 486, [
+        ["m9", "Shere Hills hike this Sunday, 7am before it gets hot.", 20],
         ["m7", "Count me in!", 18],
       ]),
       community("c3", "Couples' Social Club", "For couples who love meeting other couples for dinners, games and days out.", "Couples", "Brighton", 92, [["m6", "Games night is on the 14th. Who's bringing Catan?", 30]]),
@@ -105,7 +105,7 @@ function seed(): DemoStore {
 }
 
 function community(id: string, name: string, description: string, topic: string, city: string | null, size: number, msgs: [string, string, number][]): DemoCommunity {
-  const names: Record<string, string> = { m1: "Jordan", m2: "Maya", m3: "Priya", m4: "Leo", m6: "Tom", m7: "Chloe", m9: "Nia" };
+  const names: Record<string, string> = { m1: "Jordan", m2: "Maya", m3: "Priya", m4: "Tunde", m6: "Tom", m7: "Amara", m9: "Zainab" };
   const owner = msgs[0][0];
   return {
     id,

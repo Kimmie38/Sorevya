@@ -24,12 +24,12 @@ const montserrat = Montserrat({
 export const metadata: Metadata = {
   metadataBase: new URL(site.url),
   title: {
-    default: `${site.name}: Verified adult dating & social community in the UK`,
+    default: `${site.name}: Verified adult dating & social community`,
     template: `%s · ${site.name}`,
   },
   description: site.description,
   applicationName: site.name,
-  keywords: ["adult dating UK", "singles dating", "verified dating", "social community", "Sorevya"],
+  keywords: ["adult dating", "singles dating", "couples dating", "verified dating", "social community", "Sorevya"],
   appleWebApp: { capable: true, title: site.name, statusBarStyle: "black-translucent" },
   formatDetection: { telephone: false },
   icons: {

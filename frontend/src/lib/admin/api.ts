@@ -80,6 +80,7 @@ const ago = (h: number) => new Date(Date.now() - h * 3600_000).toISOString();
 const demo = {
   stats: { members: 1284, verified: 1127, newThisWeek: 96, activeToday: 412, openReports: 3, urgentReports: 1, matchesThisWeek: 538, momentsToday: 74, photosToReview: 0, ageChecksToReview: 2 } as Stats,
   signups: [
+    { country: "NG", n: 468 },
     { country: "GB", n: 412 },
     { country: "IE", n: 9 },
     { country: "NG", n: 4 },
@@ -97,11 +98,11 @@ const demo = {
   ] as AgeCheck[],
   users: [
     { id: "u1", email: "maya@example.com", name: "Maya", age: 29, role: "member", status: "active", plan: "premium", country: "GB", emailVerified: true, ageVerified: true, createdAt: ago(900), lastActive: ago(0.2), reports: 0 },
-    { id: "u9", email: "dev@example.com", name: "Dev", age: 33, role: "member", status: "active", plan: "free", country: "GB", emailVerified: true, ageVerified: true, createdAt: ago(300), lastActive: ago(1), reports: 2 },
+    { id: "u9", email: "dev@example.com", name: "Dev", age: 33, role: "member", status: "active", plan: "free", country: "NG", emailVerified: true, ageVerified: true, createdAt: ago(300), lastActive: ago(1), reports: 2 },
     { id: "u7", email: "alex@example.com", name: "Alex", age: 27, role: "member", status: "active", plan: "free", country: "GB", emailVerified: true, ageVerified: false, createdAt: ago(40), lastActive: ago(4), reports: 1 },
     { id: "u2", email: "sophie@example.com", name: "Sophie", age: 31, role: "moderator", status: "active", plan: "free", country: "GB", emailVerified: true, ageVerified: true, createdAt: ago(2000), lastActive: ago(0.5), reports: 0 },
   ] as AdminUser[],
-  geo: { mode: "allowlist", countries: ["GB"], blockUnknown: false } as Geo,
+  geo: { mode: "off", countries: [], blockUnknown: false } as Geo,
   audit: [
     { id: 3, action: "report.dismiss", targetId: "u5", detail: { note: "Banter between friends" }, createdAt: ago(26), adminName: "Sophie" },
     { id: 2, action: "geo.update", targetId: null, detail: { mode: "allowlist", countries: ["GB"] }, createdAt: ago(72), adminName: "Sorevya Admin" },

@@ -17,7 +17,7 @@ export function Hero() {
               <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-gold-300 opacity-75" />
               <span className="relative inline-flex h-2 w-2 rounded-full bg-gold-300" />
             </span>
-            Launching in the UK · Adults 18+
+            Now open worldwide · Adults 18+
           </p>
 
           <h1 className="mt-6 font-display text-4xl font-semibold leading-[1.08] tracking-wide text-cream-50 sm:text-5xl lg:text-6xl xl:text-[4.25rem]">

@@ -16,7 +16,7 @@ type Stage = "intro" | "id" | "live" | "processing" | "passed" | "review" | "fai
 
 /**
  * Our own age check (no third party):
- *  1. photo of a passport or UK driving licence
+ *  1. photo of a passport, a national ID card or a UK driving licence
  *  2. live selfie: turn your head in a random order we choose
  *  3. our verifier reads the date of birth, checks it matches your sign-up, and matches your face to the ID
  */
@@ -99,13 +99,13 @@ function Intro({ onNext }: { onNext: () => void }) {
       <AuthHeading
         eyebrow="Last step · Age check"
         title="Quick, private age check"
-        body="UK law expects real age checks for adult communities, and it keeps everyone here safer. It takes about a minute."
+        body="Adult communities are expected to check ages properly, and it keeps everyone here safer. It takes about a minute."
       />
 
       <ol className="mt-8 space-y-3">
         {(
           [
-            [IdCard, "Photo of your ID", "Passport or UK driving licence. We read your date of birth."],
+            [IdCard, "Photo of your ID", "Passport, national ID card or UK driving licence. We read your date of birth."],
             [Camera, "Live selfie", "Turn your head when asked, so we know it's really you, right now."],
             [BadgeCheck, "Done", "We match your face to your ID and you get your gold badge."],
           ] as const
@@ -129,7 +129,7 @@ function Intro({ onNext }: { onNext: () => void }) {
 
       <ul className="mt-7 space-y-3 rounded-3xl border border-white/[0.07] bg-plum-950/40 p-5">
         {[
-          [Lock, "Checked by Sorevya's own system on UK servers. Nothing is shared with other companies."],
+          [Lock, "Checked by Sorevya's own system on our own servers. Nothing is shared with other companies."],
           [EyeOff, "Your photos are deleted straight after the check. We only keep pass or fail."],
           [ImageLock, "Unlocks private photo sharing and your verified badge."],
         ].map(([Icon, text], i) => {
@@ -287,7 +287,7 @@ function LiveCheck({ poses, onBack, onDone }: { poses: Pose[]; onBack: () => voi
   );
 }
 
-const docs = ["Passport", "UK driving licence"];
+const docs = ["Passport", "National ID card", "UK driving licence"];
 
 function IdCheck({ onBack, onSubmit }: { onBack: () => void; onSubmit: (file: Blob) => void }) {
   const [doc, setDoc] = useState(docs[0]);

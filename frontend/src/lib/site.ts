@@ -10,9 +10,9 @@ export const site = {
   name: "Sorevya",
   tagline: "Connect freely · Explore together",
   description:
-    "Sorevya is a verified, members-only social and dating community for single UK adults aged 18+. Private by design, consent first.",
+    "Sorevya is a verified, members-only social and dating community for adults aged 18+, singles, couples and groups, around the world. Private by design, consent first.",
   url: process.env.NEXT_PUBLIC_SITE_URL ?? "https://www.sorevya.com", // TODO(client): confirm domain
-  market: "United Kingdom",
+  market: "Worldwide",
   minAge: 18,
   supportEmail: "support@sorevya.com", // TODO(client)
   company: {
@@ -131,7 +131,7 @@ export const faqs: { q: string; a: string; category: FaqCategory; featured?: boo
   {
     category: "Safety & privacy",
     q: "What if someone shares an image of me without my consent?",
-    a: "Report it straight away using the report button on the image or from our Safety Centre. Non-consensual image reports get urgent review: the image is removed, the account is suspended, evidence is kept securely and we escalate to the authorities where required. You can also contact the UK Revenge Porn Helpline or use StopNCII.org for support.",
+    a: "Report it straight away using the report button on the image or from our Safety Centre. Non-consensual image reports get urgent review: the image is removed, the account is suspended, evidence is kept securely and we escalate to the authorities where required. You can also use StopNCII.org (worldwide) or a local helpline such as the UK Revenge Porn Helpline for support.",
   },
   {
     category: "Safety & privacy",

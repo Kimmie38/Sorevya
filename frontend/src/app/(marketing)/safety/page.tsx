@@ -98,7 +98,7 @@ export default function SafetyPage() {
                   More than an <span className="text-gradient-gold">18+ button</span>
                 </>
               }
-              body="UK online safety rules expect real age checks for adult services, and so do we. It's quick, private, and you only do it once."
+              body="Online safety rules expect real age checks for adult services, and so do we. It's quick, private, and you only do it once."
             />
           </Reveal>
           <Reveal as="ol" className="relative mt-14 grid gap-8 md:grid-cols-3">

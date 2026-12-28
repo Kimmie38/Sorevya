@@ -13,16 +13,18 @@ const rowA = [
 
 const rowB = [
   "Verified singles",
-  "Open-minded adults",
+  "Couples & groups",
   "Like-minded locals",
+  "Lagos",
   "London",
+  "Abuja",
+  "Accra",
+  "New York",
+  "Johannesburg",
+  "Toronto",
+  "Nairobi",
   "Manchester",
-  "Birmingham",
-  "Leeds",
-  "Bristol",
-  "Glasgow",
-  "Cardiff",
-  "Brighton",
+  "Dubai",
 ];
 
 function Row({ items, reverse = false, accent }: { items: string[]; reverse?: boolean; accent: "gold" | "royal" }) {
@@ -49,7 +51,7 @@ function Row({ items, reverse = false, accent }: { items: string[]; reverse?: bo
   );
 }
 
-/** Two infinitely scrolling rows of interests and UK cities. */
+/** Two infinitely scrolling rows of interests and cities around the world. */
 export function Marquee() {
   return (
     <section aria-label="Interests and places on Sorevya" className="relative space-y-3 py-10">
