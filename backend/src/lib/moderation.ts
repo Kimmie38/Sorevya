@@ -89,7 +89,7 @@ export function ruleCheck(text: string, ctx: Context): Verdict & { score: number
   return { action: "allow", categories: [], reason: null, score: 0 };
 }
 
-const PROMPT = `You moderate a UK adult (18+) social and dating app. Classify the TEXT below.
+const PROMPT = `You moderate a global adult (18+) social and dating app. Classify the TEXT below.
 Categories: violence (threats, violent language aimed at someone), self_harm_encouragement, hate, sexual_services (selling/buying sex, escorting, paid companionship, sugar arrangements),
 explicit (sexually explicit content), off_platform_payment (asking for money or to pay outside the app), off_platform_contact (moving the chat to another app),
 scam, minor (writer says they are under 18).

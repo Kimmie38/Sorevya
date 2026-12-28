@@ -9,9 +9,9 @@ import { HttpError } from "../lib/http.js";
  * Country access control (admin-managed).
  * Country comes from Cloudflare's CF-IPCountry header, so the API must only be reachable
  * through Cloudflare (lock the VPS firewall to Cloudflare IPs) for this to be trustworthy.
- *  - mode 'allowlist': only listed countries (default: GB)
+ *  - mode 'allowlist': only listed countries (e.g. GB, NG)
  *  - mode 'blocklist': everyone except listed countries (e.g. NG)
- *  - mode 'off': no restriction
+ *  - mode 'off': no restriction (the default: Sorevya is open worldwide)
  */
 
 let cache: { at: number; value: GeoSettings } | null = null;

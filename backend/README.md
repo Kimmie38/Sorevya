@@ -50,7 +50,7 @@ npm run dev                                       # http://localhost:4000/api/he
 | Consent | Private photos need a match and the owner's yes. The owner can revoke at any time. Unmatching or blocking revokes it both ways. |
 | Location | Rounded to about 1 km when saved. Other people see miles rounded to 1 (area), to 5 (approximate) or nothing (hidden). |
 | Safety | Blocks hide both people from each other everywhere. Reports for image abuse and under-18 go to the top of the queue. |
-| Country access | Admin sets **allow list** (default: GB only), **block list** (e.g. NG) or **off**. Blocked regions get `451 region_blocked`. Admin and sign-in routes stay reachable. |
+| Country access | Open worldwide by default (**off**). Admin can switch to an **allow list** (e.g. GB, NG) or a **block list** at any time. Blocked regions get `451 region_blocked`. Admin and sign-in routes stay reachable. |
 | Realtime | WebSocket at `/api/ws` with the same cookie: new messages, read receipts, typing, matches, notifications. |
 | Registration | First name, email, password ×2, country of residence, date of birth and the three policies (Terms, Privacy, Community Guidelines). Then email code → age check → set-up (account type, display name, city required; everything else optional) → welcome. |
 | Couples & groups | Every adult has their own login and age check. A couple/group is a shared profile they join by email invite and explicit consent; nobody can add someone else. Couple / Group Premium covers everyone on it. |

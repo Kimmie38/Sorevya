@@ -41,7 +41,7 @@ export const emails = {
   }),
   ageRejected: (name: string) => ({
     subject: "We couldn't verify your age yet",
-    text: `Hi ${name},\n\nWe couldn't verify your age from the photos you sent. Please log in and try again with an in-date passport or UK driving licence, in good light:\n${config.APP_URL}/login\n\nYour ID photos have been deleted.\n\nSorevya`,
+    text: `Hi ${name},\n\nWe couldn't verify your age from the photos you sent. Please log in and try again with an in-date passport, national ID card or UK driving licence, in good light:\n${config.APP_URL}/login\n\nYour ID photos have been deleted.\n\nSorevya`,
   }),
   passwordChanged: (name: string) => ({
     subject: "Your Sorevya password was changed",
