@@ -1,11 +1,13 @@
 "use client";
 
 import { useEffect, useRef, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { X } from "../icons";
 
 /**
  * Accessible dialog: a bottom sheet on phones, a centred card on larger screens.
  * Closes on Escape and backdrop click; locks page scroll; returns focus on close.
+ * Rendered straight into <body>: inside an animated parent, "fixed" would be positioned against that parent.
  */
 export function Modal({
   open,
@@ -41,7 +43,7 @@ export function Modal({
   if (!open) return null;
   const width = { sm: "sm:max-w-md", md: "sm:max-w-xl", lg: "sm:max-w-3xl" }[size];
 
-  return (
+  return createPortal(
     <div className="fixed inset-0 z-[58] flex items-end justify-center sm:items-center sm:p-6">
       <div className="absolute inset-0 animate-fade-in bg-plum-950/75 backdrop-blur-md" onClick={onClose} aria-hidden="true" />
       <div
@@ -66,6 +68,7 @@ export function Modal({
         </div>
         <div className="px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:px-6 sm:pb-6">{children}</div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

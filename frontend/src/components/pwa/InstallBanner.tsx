@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { Download, Menu, PlusSquare, RefreshCw, Share, Smartphone, X } from "../icons";
 import { useInstall, type Browser, type Platform } from "./InstallProvider";
@@ -25,6 +26,7 @@ function dismissedRecently() {
 export function InstallBanner() {
   const { canInstall, install, guideOpen, closeGuide, updateReady, applyUpdate, platform, browser } = useInstall();
   const [visible, setVisible] = useState(false);
+  const staffArea = usePathname()?.startsWith("/admin"); // the installed app is for members
 
   useEffect(() => {
     if (!canInstall || dismissedRecently()) return;
@@ -45,7 +47,7 @@ export function InstallBanner() {
 
   return (
     <>
-      {visible && canInstall && !guideOpen && (
+      {visible && !staffArea && canInstall && !guideOpen && (
         <div
           role="dialog"
           aria-label="Install Sorevya"
