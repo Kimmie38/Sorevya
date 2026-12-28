@@ -140,6 +140,48 @@ function Gallery() {
   );
 }
 
+type Tile = { src: string; chip: ReactNode };
+
+const COLUMNS: Tile[][] = [
+  [
+    { src: landingPhotos.brunch, chip: <><Heart size={13} className="fill-heart-500 text-heart-500" /> 48</> },
+    { src: landingPhotos.coffee, chip: <><MessageCircle size={13} className="text-gold-300" /> &ldquo;Best flat white?&rdquo;</> },
+    { src: landingPhotos.toast, chip: <>🥂 Birthday drinks</> },
+    { src: landingPhotos.laughing, chip: <><Heart size={13} className="fill-heart-500 text-heart-500" /> 112</> },
+  ],
+  [
+    { src: landingPhotos.gig, chip: <>🎶 Front row</> },
+    { src: landingPhotos.coast, chip: <>🔒 Matches only</> },
+    { src: landingPhotos.table, chip: <><Users size={13} className="text-gold-300" /> Supper club</> },
+  ],
+];
+
+/**
+ * Two columns of moments drifting past, in opposite directions. Each list is rendered twice and moved up by half its
+ * height, so the loop is seamless. Pauses on hover; still for people who prefer reduced motion.
+ */
+function MomentsTicker() {
+  return (
+    <div className="grid h-full grid-cols-2 gap-3 sm:gap-4 [mask-image:linear-gradient(to_bottom,transparent,black_8%,black_92%,transparent)]" aria-label="Moments members have shared">
+      {COLUMNS.map((col, c) => (
+        <div key={c} className="group/col relative h-full overflow-hidden rounded-[1.75rem]">
+          <div
+            className={`flex flex-col group-hover/col:[animation-play-state:paused] ${c === 0 ? "animate-marquee-up" : "animate-marquee-down"}`}
+          >
+            {[...col, ...col].map((t, n) => (
+              <div key={n} className="pb-3 sm:pb-4" aria-hidden={n >= col.length}>
+                <Photo src={t.src} className="h-[9.5rem] sm:h-[11rem]">
+                  <Chip className="bottom-3 left-3">{t.chip}</Chip>
+                </Photo>
+              </div>
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 /** Landing: a collage of the kind of moments members share. */
 export function RealMoments() {
   return (
@@ -161,29 +203,8 @@ export function RealMoments() {
           <Reveal className="col-span-2 row-span-2">
             <Gallery />
           </Reveal>
-          <Reveal>
-            <Photo src={landingPhotos.brunch} className="h-full">
-              <Chip className="bottom-3 left-3">
-                <Heart size={13} className="fill-heart-500 text-heart-500" /> 48
-              </Chip>
-            </Photo>
-          </Reveal>
-          <Reveal>
-            <Photo src={landingPhotos.gig} className="h-full">
-              <Chip className="bottom-3 left-3">🎶 Front row</Chip>
-            </Photo>
-          </Reveal>
-          <Reveal>
-            <Photo src={landingPhotos.coffee} className="h-full">
-              <Chip className="bottom-3 left-3">
-                <MessageCircle size={13} className="text-gold-300" /> &ldquo;Best flat white?&rdquo;
-              </Chip>
-            </Photo>
-          </Reveal>
-          <Reveal>
-            <Photo src={landingPhotos.coast} className="h-full">
-              <Chip className="bottom-3 left-3">🔒 Matches only</Chip>
-            </Photo>
+          <Reveal className="col-span-2 row-span-2">
+            <MomentsTicker />
           </Reveal>
         </div>
 

@@ -43,6 +43,8 @@
   --animate-shimmer: shimmer 6s linear infinite;
   --animate-marquee: marquee 38s linear infinite;
   --animate-marquee-reverse: marquee 44s linear infinite reverse;
+  --animate-marquee-up: marquee-y 26s linear infinite;
+  --animate-marquee-down: marquee-y 22s linear infinite reverse;
   --animate-fade-up: fade-up 0.9s cubic-bezier(0.2, 0.7, 0.2, 1) both;
   --animate-fade-in: fade-in 1.2s ease-out both;
   --animate-pop: pop 0.6s cubic-bezier(0.3, 1.5, 0.5, 1) both;
@@ -93,6 +95,10 @@
   @keyframes marquee {
     from { transform: translateX(0); }
     to { transform: translateX(-50%); }
+  }
+  @keyframes marquee-y {
+    from { transform: translateY(0); }
+    to { transform: translateY(-50%); }
   }
   @keyframes fade-up {
     from { opacity: 0; transform: translateY(28px); filter: blur(6px); }
