@@ -1,6 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { exec, many, one, tx, type Db } from "../db.js";
+import { track } from "../lib/activity.js";
 import { badRequest, parse, uuid } from "../lib/http.js";
 import { emit } from "../lib/realtime.js";
 import { requireUser } from "../plugins/auth.js";
@@ -9,12 +10,15 @@ export const REPORT_REASONS = {
   fake: "Fake profile or scam",
   under_18: "Under 18",
   harassment: "Harassment or hate",
-  explicit_public: "Explicit image on public profile",
+  explicit_public: "Nudity or sexual content",
+  violence: "Threats or violent language",
+  sexual_services: "Selling sex or escorting",
+  money: "Asking for money or payment outside Sorevya",
   image_abuse: "Shared my image without consent",
   spam: "Spam or selling",
   other: "Something else",
 } as const;
-const URGENT = new Set(["under_18", "image_abuse"]);
+const URGENT = new Set(["under_18", "image_abuse", "violence"]);
 
 /** Block: hides both people from each other, ends any match and stops photo sharing both ways. */
 export async function blockUser(db: Db, me: string, them: string) {
@@ -33,6 +37,7 @@ export async function safetyRoutes(app: FastifyInstance) {
     const id = uuid((req.params as { id: string }).id);
     if (id === me.id) throw badRequest("self", "You can't block yourself");
     await tx((db) => blockUser(db, me.id, id));
+    track(req, "safety.blocked");
     emit(id, { type: "photo_grant", ownerId: me.id, status: "revoked" });
     return { ok: true };
   });
@@ -41,6 +46,7 @@ export async function safetyRoutes(app: FastifyInstance) {
     const me = requireUser(req);
     const id = uuid((req.params as { id: string }).id);
     await exec(`DELETE FROM blocks WHERE blocker_id = $1 AND blocked_id = $2`, [me.id, id]);
+    track(req, "safety.unblocked");
     return { ok: true };
   });
 
@@ -60,7 +66,7 @@ export async function safetyRoutes(app: FastifyInstance) {
     const b = parse(
       z.object({
         userId: z.string().uuid(),
-        kind: z.enum(["profile", "message", "photo", "moment", "comment"]).default("profile"),
+        kind: z.enum(["profile", "message", "photo", "moment", "comment", "listing", "community", "community_message"]).default("profile"),
         targetId: z.string().uuid().optional(),
         reason: z.enum(Object.keys(REPORT_REASONS) as [keyof typeof REPORT_REASONS, ...(keyof typeof REPORT_REASONS)[]]),
         details: z.string().trim().max(1000).default(""),
@@ -79,6 +85,8 @@ export async function safetyRoutes(app: FastifyInstance) {
       if (b.alsoBlock) await blockUser(db, me.id, b.userId);
       return r!;
     });
+    track(req, "safety.reported", { reason: b.reason, urgent: URGENT.has(b.reason) });
+    if (b.alsoBlock) track(req, "safety.blocked");
     return reply.status(201).send({ id: report.id, urgent: URGENT.has(b.reason) });
   });
 

@@ -1,39 +1,75 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { exec, many, one, tx } from "../db.js";
+import { track } from "../lib/activity.js";
 import { notFound, parse, uuid } from "../lib/http.js";
-import { MEMBER_COLS, MEMBER_FROM, MEMBER_VISIBLE, type MemberCard } from "../lib/members.js";
+import { config } from "../config.js";
+import { suggest, type Seeker } from "../lib/matching.js";
+import { MEMBER_COLS, MEMBER_FROM, MEMBER_LISTED, MEMBER_VISIBLE, type MemberCard } from "../lib/members.js";
 import { notify } from "../lib/notify.js";
 import { emit } from "../lib/realtime.js";
-import { matchScore } from "../lib/score.js";
 import { requireMember } from "../plugins/auth.js";
+import { isPremium } from "../lib/limits.js";
+
+type Prefs = Omit<Seeker, "age"> & { age: number; km: number | null };
+
+/** Candidates near the viewer, scored by lib/matching (null scores — people who don't fit — are dropped). */
+async function scoredCandidates(meId: string, o: { where: string; lookingFor: string | null; limit: number }) {
+  const PREFS = (a: string, u: string) => `json_build_object(
+      'accountType', ${u}.account_type, 'age', age_years(${u}.dob), 'gender', ${a}.gender,
+      'orientation', CASE WHEN ${a}.orientation_consent_at IS NOT NULL THEN ${a}.orientation END,
+      'interestedIn', ${a}.interested_in, 'ageMin', ${a}.age_min, 'ageMax', ${a}.age_max, 'interests', ${a}.interests,
+      'lookingFor', ${a}.looking_for, 'connectionTypes', ${a}.connection_types, 'languages', ${a}.languages)`;
+  const mine = await one<{ prefs: Seeker; maxKm: number }>(
+    `SELECT ${PREFS("p", "u")} AS prefs, p.max_km AS "maxKm" FROM users u JOIN profiles p ON p.user_id = u.id WHERE u.id = $1`,
+    [meId],
+  );
+  if (!mine) return [];
+  const radius = Math.min(config.MATCH_RADIUS_KM, mine.maxKm);
+  const rows = await many<MemberCard & { prefs: Prefs; km: number | null }>(
+    `SELECT ${MEMBER_COLS}, ${PREFS("p", "u")} AS prefs, (miles_between(p.lat, p.lng, mp.lat, mp.lng) * 1.609)::float AS km
+     ${MEMBER_FROM}
+     WHERE ${MEMBER_VISIBLE} AND ${MEMBER_LISTED} AND ${o.where}
+       AND ($2::text IS NULL OR $2 = ANY (p.looking_for))
+       AND (p.lat IS NULL OR mp.lat IS NULL OR miles_between(p.lat, p.lng, mp.lat, mp.lng) * 1.609 <= $3)
+     ORDER BY u.last_active_at DESC
+     LIMIT 300`,
+    [meId, o.lookingFor, radius],
+  );
+  return rows
+    .map(({ prefs, km, ...m }) => {
+      const s = suggest(mine.prefs, { ...prefs, km, verified: m.verified, online: m.online, sponsored: m.sponsored }, radius);
+      return s && { ...m, score: s.score, reasons: s.reasons, sharedInterests: m.interests.filter((i) => mine.prefs.interests.includes(i)) };
+    })
+    .filter((m): m is NonNullable<typeof m> => !!m)
+    // Sponsored profiles get a lift, but someone who doesn't fit is never shown just because they paid.
+    .sort((a, b) => b.score + (b.sponsored ? 15 : 0) - (a.score + (a.sponsored ? 15 : 0)))
+    .slice(0, o.limit);
+}
 
 export async function matchRoutes(app: FastifyInstance) {
-  /** Find your match: people you haven't decided on yet, best match first. */
+  /** Find your match: people you haven't decided on yet, best fit first (within your distance, up to 100 km). */
   app.get("/api/match/deck", async (req) => {
     const me = requireMember(req);
     const q = parse(z.object({ lookingFor: z.string().max(40).optional() }), req.query);
-    const mine = await one<{ interests: string[]; looking_for: string[] }>(`SELECT interests, looking_for FROM profiles WHERE user_id = $1`, [me.id]);
-    const rows = await many<MemberCard>(
-      `SELECT ${MEMBER_COLS}
-       ${MEMBER_FROM}
-       WHERE ${MEMBER_VISIBLE}
-         AND NOT EXISTS (SELECT 1 FROM swipes s WHERE s.from_id = $1 AND s.to_id = u.id)
-         AND match_between(u.id, $1) IS NULL
-         AND ($2::text IS NULL OR $2 = ANY (p.looking_for))
-       ORDER BY u.last_active_at DESC
-       LIMIT 200`,
-      [me.id, q.lookingFor ?? null],
-    );
-    const deck = rows
-      .map((m) => ({
-        ...m,
-        score: matchScore({ interests: m.interests, looking_for: m.lookingFor, miles: m.miles, verified: m.verified, online: m.online }, mine ?? { interests: [], looking_for: [] }),
-        sharedInterests: m.interests.filter((i) => mine?.interests.includes(i)),
-      }))
-      .sort((a, b) => b.score - a.score)
-      .slice(0, 50);
+    const deck = await scoredCandidates(me.id, {
+      where: `NOT EXISTS (SELECT 1 FROM swipes s WHERE s.from_id = $1 AND s.to_id = u.id) AND match_between(u.id, $1) IS NULL`,
+      lookingFor: q.lookingFor ?? null,
+      limit: 50,
+    });
     return { deck };
+  });
+
+  /** Sorevya AI suggestions: the best fits near you, each with the reasons it was suggested. */
+  app.get("/api/match/suggestions", async (req) => {
+    const me = requireMember(req);
+    const suggestions = await scoredCandidates(me.id, {
+      where: `match_between(u.id, $1) IS NULL AND NOT EXISTS (SELECT 1 FROM swipes s WHERE s.from_id = $1 AND s.to_id = u.id AND s.decision = 'pass')`,
+      lookingFor: null,
+      limit: 12,
+    });
+    track(req, "matching.suggestions");
+    return { suggestions, radiusKm: config.MATCH_RADIUS_KM };
   });
 
   /** Swipe up = like, down = pass. Two likes = a match (and a conversation). */
@@ -59,7 +95,8 @@ export async function matchRoutes(app: FastifyInstance) {
       }
       const m = await one<{ id: string; created: boolean }>(
         `INSERT INTO matches (user_a, user_b) VALUES (LEAST($1::uuid, $2::uuid), GREATEST($1::uuid, $2::uuid))
-         ON CONFLICT (user_a, user_b) DO UPDATE SET unmatched_at = NULL, created_at = CASE WHEN matches.unmatched_at IS NULL THEN matches.created_at ELSE now() END
+         ON CONFLICT (user_a, user_b) DO UPDATE SET unmatched_at = NULL, source = 'match',
+           created_at = CASE WHEN matches.unmatched_at IS NULL THEN matches.created_at ELSE now() END
          RETURNING id, (xmax = 0) AS created`,
         [me.id, id],
         db,
@@ -70,7 +107,9 @@ export async function matchRoutes(app: FastifyInstance) {
       return { matched: true as const, matchId: m!.id };
     });
 
+    track(req, decision === "like" ? "matching.like" : "matching.pass");
     if (result.matched) {
+      track(req, "matching.match");
       const [forThem, forMe] = await Promise.all([
         one(`SELECT ${MEMBER_COLS} ${MEMBER_FROM} WHERE u.id = $2`, [id, me.id]),
         one(`SELECT ${MEMBER_COLS} ${MEMBER_FROM} WHERE u.id = $2`, [me.id, id]),
@@ -94,7 +133,7 @@ export async function matchRoutes(app: FastifyInstance) {
       [me.id],
     );
     // Free plan sees how many; Premium sees who.
-    return me.plan === "premium" ? { count: members.length, members } : { count: members.length, members: [] };
+    return isPremium(me.plan) ? { count: members.length, members } : { count: members.length, members: [] };
   });
 
   /** Unmatch: ends the conversation and stops any private-photo sharing both ways. */
@@ -119,6 +158,7 @@ export async function matchRoutes(app: FastifyInstance) {
       await exec(`UPDATE swipes SET decision = 'pass' WHERE from_id = $1 AND to_id = $2`, [me.id, m.other], db);
       return m.other;
     });
+    track(req, "matching.unmatch");
     emit(other, { type: "photo_grant", ownerId: me.id, status: "revoked" });
     return { ok: true };
   });

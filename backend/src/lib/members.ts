@@ -12,11 +12,27 @@ export const MEMBER_FROM = `
 /** Who the viewer may see at all. */
 export const MEMBER_VISIBLE = `
   u.status = 'active'
+  AND u.role = 'member'
   AND u.email_verified_at IS NOT NULL
   AND u.age_verified_at IS NOT NULL
   AND u.id <> $1
   AND NOT is_blocked(u.id, $1)
-  AND (NOT pv.incognito OR EXISTS (SELECT 1 FROM swipes s WHERE s.from_id = u.id AND s.to_id = $1 AND s.decision = 'like'))`;
+  AND (NOT pv.incognito OR EXISTS (SELECT 1 FROM swipes s WHERE s.from_id = u.id AND s.to_id = $1 AND s.decision = 'like'))
+  AND (pv.profile_visibility <> 'restricted' OR EXISTS (
+    SELECT 1 FROM matches mt WHERE mt.user_a = LEAST(u.id, $1) AND mt.user_b = GREATEST(u.id, $1) AND mt.unmatched_at IS NULL))`;
+
+/**
+ * Extra rules for lists (discover, deck, suggestions, sponsored): only people who show up in search,
+ * and only people in the viewer's own country, since only they can chat with each other.
+ */
+export const MEMBER_LISTED = `
+  pv.show_in_search
+  AND pv.profile_visibility <> 'restricted'
+  AND u.onboarded_at IS NOT NULL
+  AND u.country = (SELECT vu.country FROM users vu WHERE vu.id = $1)`;
+
+/** Has a live paid boost ("Sponsored"). */
+export const MEMBER_SPONSORED = `EXISTS (SELECT 1 FROM boosts b WHERE b.user_id = u.id AND now() BETWEEN b.starts_at AND b.ends_at)`;
 
 const RAW_MILES = `miles_between(p.lat, p.lng, mp.lat, mp.lng)`;
 
@@ -49,7 +65,21 @@ export const MEMBER_COLS = `
     WHEN EXISTS (SELECT 1 FROM swipes s WHERE s.from_id = u.id AND s.to_id = $1 AND s.decision = 'like') THEN 'incoming'
     ELSE 'none'
   END AS connection,
-  match_between(u.id, $1) AS "matchId"`;
+  match_between(u.id, $1) AS "matchId",
+  u.account_type AS "profileType",
+  p.gender,
+  p.relationship_status AS "relationshipStatus",
+  p.languages,
+  CASE WHEN p.show_orientation THEN p.orientation END AS orientation,
+  p.connection_types AS "connectionTypes",
+  ${MEMBER_SPONSORED} AS sponsored,
+  EXISTS (SELECT 1 FROM hosts h WHERE h.user_id = u.id AND h.enabled AND h.status = 'active') AS "isHost",
+  (SELECT json_build_object('id', sp.id, 'kind', sp.kind, 'name', sp.name, 'description', sp.description,
+            'members', (SELECT json_agg(json_build_object('id', o.user_id, 'name', ou.display_name) ORDER BY o.consented_at)
+                        FROM shared_profile_members o JOIN users ou ON ou.id = o.user_id
+                        WHERE o.profile_id = sp.id AND o.status = 'active'))
+     FROM shared_profile_members sm JOIN shared_profiles sp ON sp.id = sm.profile_id
+    WHERE sm.user_id = u.id AND sm.status = 'active') AS shared`;
 
 export type MemberCard = {
   id: string;
@@ -69,6 +99,15 @@ export type MemberCard = {
   privateCount: number;
   connection: "none" | "sent" | "incoming" | "connected";
   matchId: string | null;
+  profileType: "single" | "couple" | "group";
+  gender: string | null;
+  relationshipStatus: string | null;
+  languages: string[];
+  orientation: string | null;
+  connectionTypes: string[];
+  sponsored: boolean;
+  isHost: boolean;
+  shared: { id: string; kind: string; name: string; description: string; members: { id: string; name: string }[] } | null;
 };
 
 /** Can viewer see this moment? (moment alias `mo`, viewer $1) */

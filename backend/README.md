@@ -52,6 +52,20 @@ npm run dev                                       # http://localhost:4000/api/he
 | Safety | Blocks hide both people from each other everywhere. Reports for image abuse and under-18 go to the top of the queue. |
 | Country access | Admin sets **allow list** (default: GB only), **block list** (e.g. NG) or **off**. Blocked regions get `451 region_blocked`. Admin and sign-in routes stay reachable. |
 | Realtime | WebSocket at `/api/ws` with the same cookie: new messages, read receipts, typing, matches, notifications. |
+| Registration | First name, email, password ×2, country of residence, date of birth and the three policies (Terms, Privacy, Community Guidelines). Then email code → age check → set-up (account type, display name, city required; everything else optional) → welcome. |
+| Couples & groups | Every adult has their own login and age check. A couple/group is a shared profile they join by email invite and explicit consent; nobody can add someone else. Couple / Group Premium covers everyone on it. |
+| Special-category data | Sexual orientation is optional, only saved with explicit consent, hidden unless the member chooses to show it, used for match suggestions, and deleted when consent is withdrawn. |
+| Country rule | Members can only chat with, reply to ads from, hire hosts in and join communities in **their own country of residence**. Discovery, the deck, suggestions, ads and communities only list people and posts from that country. |
+| Search limit | Free members get `FREE_SEARCHES_PER_DAY` (default 3) searches a day: any filter or name search on `/api/discover`. Browsing without filters isn't a search. Premium: unlimited. `402 search_limit` when used up. |
+| Match suggestions | `lib/matching.ts`: within `MATCH_RADIUS_KM` (100) and the member's own distance, both people's age ranges, who they want to meet (singles / couples / groups), orientation and gender if both shared them (not for friendship-only), then shared interests, connection types, languages and distance. Every suggestion says why. Sponsored profiles get a lift but are never shown to someone they don't fit. |
+| Sorevya AI moderator | `lib/moderation.ts` checks messages, group chats, comments, captions, bios, ads and community pages. Threats/violent language, hate, telling someone to self-harm, explicit sexual content (private messages included), selling sex/escorting, scams and asking for money off the app are **blocked** with a reason; borderline text is posted but **flagged** to the reports queue (reporter "Sorevya AI"). With `AI_PROVIDER=anthropic` Claude double-checks borderline text and every ad. 3 blocked posts in 30 days suspends the account for review. |
+| Photos | Nudity and sexual images aren't allowed anywhere, private photos included. Until an automatic detector is plugged into `scanImage`, `PHOTO_REVIEW=private` holds private photos and ad photos for a moderator. |
+| The Board | Two areas, **Services** and **Casual connections**, each with **Seeking / Offering**. Clean ads go live, borderline ones wait for review, anything selling sex is refused. Free: 2 ads at once, Premium: 10. Replies open a chat. Ads can be sponsored. |
+| Communities | Groups with a shared chat (WebSocket `community_message`), public or private (ask to join), owner + moderators, up to 500 members. Free members run 1 and join 10; Premium 5 / 50. |
+| Payments | Stripe Checkout (cards are never on Sorevya). Premium £14.99/month, Couple/Group Premium £19.99/month, sponsored profile 24 h £4.99 / 7 days £14.99, sponsored ad 7 days £6.99, credits 100/300/1000. Webhook verified by signature; fulfilment is idempotent. `PAYMENTS_DRIVER=dev` gives a test checkout that moves no money (refused in production). |
+| Fraud checks | Before checkout: past chargeback, open high-risk flag, 3 failed payments today, 6 purchases today, £200/day, or a first-day account spending over £25 → refused. Scored and flagged: new account, IP country ≠ country of residence, many purchases. After payment: card country ≠ country of residence. Chargebacks take back credits/Premium, reverse host earnings still on hold, and pause payments. |
+| Chat hosts | Members (accounts older than `HOST_MIN_ACCOUNT_DAYS`) can be paid to chat. Clearly labelled; price 2–100 credits a message; the payer's message holds credits until the host replies (then the host earns, less `HOST_COMMISSION_PCT`), or is refunded after `HOST_REPLY_HOURS`. Daily spending cap (members can lower it any time; raising it waits 24 h). Sexual content and off-app payment or contact are blocked in paid chats. Earnings are held `HOST_HOLD_DAYS`, and every payout is checked by an admin (flags: first payout, large, one payer, new payers, host flagged) before Stripe Connect sends it. |
+| Web push | Built on Node's own crypto (VAPID + aes128gcm, no extra package). Set `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` (generate them once with `npx web-push generate-vapid-keys`). Lock-screen text is discreet unless the member turns previews on. |
 | Sorevya AI | `AI_PROVIDER=templates` works offline. `anthropic` calls Claude with emails, numbers, links and postcodes stripped. It never sends photos. 3 free uses a day (UK midnight reset); Premium is unlimited. |
 
 ## API
@@ -62,7 +76,7 @@ All responses are JSON. Errors look like `{ "error": "code", "message": "Human m
 
 | | |
 |---|---|
-| `POST /api/auth/register` | `{displayName, email, password, dob: "YYYY-MM-DD", interests[], lookingFor[], marketing, consent: true}` → `{session}` + email code |
+| `POST /api/auth/register` | `{firstName, email, password, confirmPassword, country: "GB", dob: "YYYY-MM-DD", acceptTerms, acceptPrivacy, acceptGuidelines: true, marketing}` → `{session}` + email code |
 | `POST /api/auth/login` | `{email, password, remember}` → `{session}` · 401 `invalid_credentials` · 429 `rate_limited` + `retryAfter` |
 | `GET /api/auth/session` | `{session}` or `{session: null}` |
 | `POST /api/auth/logout` · `/logout-all` | |
@@ -79,8 +93,9 @@ All responses are JSON. Errors look like `{ "error": "code", "message": "Human m
 | | |
 |---|---|
 | `GET /api/me` | session, profile, photos, privacy |
-| `PATCH /api/me/profile` | `{displayName?, bio?, interests?, lookingFor?, prompts?, area?, city?, location?: {lat, lng}}` |
-| `PATCH /api/me/privacy` | `{location?, showOnline?, readReceipts?, whoCanMessage?, incognito?, moments?: "everyone" \| "matches"}` |
+| `PATCH /api/me/profile` | `{displayName?, bio?, interests?, lookingFor?, prompts?, area?, city?, location?: {lat, lng}, gender?, relationshipStatus?, languages?, orientation?, orientationConsent?, showOrientation?, interestedIn?: ["singles","couples","groups"], ageMin?, ageMax?, maxKm? (≤100), connectionTypes?, relationshipPrefs?}` |
+| `PATCH /api/me/privacy` | `{location?, showOnline?, readReceipts?, whoCanMessage?, incognito?, moments?, visibility?: "everyone" \| "members" \| "restricted", showInSearch?, notifyEmail?, notifyInApp?, notifyPush?, pushPreviews?}` |
+| `POST /api/me/account-type` | `{type: "single" \| "couple" \| "group"}` · `POST /api/me/setup-done` (needs a city) · `PATCH /api/me/spend-cap` `{credits}` |
 | `POST /api/me/photos` | multipart `file` (+ `private=true`) · `DELETE /api/me/photos/:id` · `PATCH /api/me/photos/order` `{ids}` |
 | `GET /api/me/export` | download my data |
 | `DELETE /api/me` | `{password, confirm: "DELETE"}` deletes everything, photos included |
@@ -89,7 +104,9 @@ All responses are JSON. Errors look like `{ "error": "code", "message": "Human m
 
 | | |
 |---|---|
-| `GET /api/discover` | `?minAge&maxAge&maxMiles&online&interest&lookingFor&q&offset` |
+| `GET /api/discover` | `?minAge&maxAge&maxKm&online&interest&lookingFor&profileType&connectionType&q&offset` → `{members, searches: {remaining, daily, unlimited}}` · `GET /api/discover/allowance` |
+| `GET /api/match/suggestions` | Sorevya AI suggestions within 100 km, each with `score` and `reasons` |
+| `GET /api/sponsored` | sponsored members and ads for the in-app ad slots |
 | `GET /api/members/:id` | profile, photo ids, private-photo access state |
 | `GET /api/members/:id/moments` | their moments. Matches-only ones come back `locked` with no photo. |
 | `GET /api/match/deck` | Find your match deck, best match first, with `score` + `sharedInterests` |
@@ -121,6 +138,33 @@ All responses are JSON. Errors look like `{ "error": "code", "message": "Human m
 | `DELETE /api/photo-grants/:viewerId` · `GET /api/photo-grants` | |
 | `GET /api/ws` | WebSocket |
 
+**Couples & groups**
+
+| | |
+|---|---|
+| `GET /api/shared` | my shared profile + invites to me · `POST /api/shared` `{kind, name, description}` · `PATCH /api/shared` |
+| `POST /api/shared/invite` | `{email}` (creator only; couple = 2, group ≤ 6) → email with `APP_URL/join/TOKEN` |
+| `GET /api/shared/invite/:token` | what the link shows · `POST /api/shared/invite/:token/accept` `{consent: true}` · `/decline` |
+| `DELETE /api/shared/members/:id` · `POST /api/shared/leave` | |
+
+**Board, communities, hosts, payments**
+
+| | |
+|---|---|
+| `GET /api/board?area=services\|casual&mode=seeking\|offering&category&q` · `GET /api/board/mine` · `GET /api/board/categories` | |
+| `POST /api/board` `{area, mode, category, title, body, city?, priceText?}` → `{id, status: live \| review}` · `PATCH` / `DELETE /api/board/:id` · `POST /api/board/:id/photo` | |
+| `POST /api/board/:id/reply` `{body}` | opens a chat with the advertiser → `{matchId, message}` |
+| `GET /api/communities` → `{mine, discover, topics}` · `POST /api/communities` · `GET` / `PATCH /api/communities/:id` | |
+| `POST /api/communities/:id/join` · `/leave` · `GET /members` · `POST /members/:userId` `{action: approve\|remove\|ban\|make_moderator\|remove_moderator}` | |
+| `GET` / `POST /api/communities/:id/messages` · `POST /read` · `DELETE /messages/:messageId` | |
+| `GET /api/hosts` · `GET` / `PUT /api/hosts/me` `{enabled, pricePerMessage, headline, topics, acceptHostTerms}` | |
+| `POST /api/hosts/:id/chat` → `{matchId}` (paid conversation) · `POST /api/hosts/me/connect` · `POST /api/hosts/me/payouts` | |
+| `GET /api/payments/products` · `GET /api/wallet` · `POST /api/payments/checkout` `{product, refId?}` → `{url}` · `POST /api/payments/subscription/cancel` | |
+| `POST /api/payments/webhook` | Stripe (signature checked). Events: `checkout.session.completed`, `async_payment_succeeded/failed`, `expired`, `invoice.paid`, `customer.subscription.deleted`, `charge.dispute.created`, `charge.refunded` |
+| `POST /api/push/subscribe` · `DELETE` · `GET /api/push/key` | web push |
+
+Paid conversations come back from `GET /api/conversations` with `source: "host"` and `pricePerMessage`; ad replies with `source: "listing"` and `listingTitle`. Messages carry `credits` and `settled: held \| paid \| refunded`. Errors: `402 no_credits`, `402 spend_cap`, `403 other_country`, `422 content_blocked` (with `categories`).
+
 **Safety & other**
 
 | | |
@@ -133,6 +177,8 @@ All responses are JSON. Errors look like `{ "error": "code", "message": "Human m
 
 **Admin** (moderator = reports & review, admin = everything)
 
+Staff accounts are separate from member accounts: they're refused by the member routes (`403 staff_account`), hidden from discovery and matching, and left out of member numbers. Changing someone's role signs them out. Staff sign-ins go to the audit log, member sign-ins to the activity feed.
+
 | | |
 |---|---|
 | `GET /api/admin/stats` | |
@@ -142,13 +188,22 @@ All responses are JSON. Errors look like `{ "error": "code", "message": "Human m
 | `GET /api/admin/users?q&status` · `POST /api/admin/users/:id/status` · `/role` | |
 | `GET /api/admin/media/review` · `POST /api/admin/media/:id` `{decision}` | |
 | `GET /api/admin/age-checks` · `GET /api/admin/age-checks/:id/image/:n` · `POST /api/admin/age-checks/:id` `{decision: approve\|reject, note}` | age-check review queue (every image view is audited) |
-| `GET /api/admin/audit` | |
+| `GET /api/admin/audit` | What staff did |
+| `GET /api/admin/listings?status=review` · `POST /api/admin/listings/:id` `{action: approve\|reject\|remove, note}` | ads queue |
+| `GET /api/admin/fraud?status=open` · `POST /api/admin/fraud/:id` `{action: clear\|pause_host\|suspend}` | fraud flags |
+| `GET /api/admin/payments?status` · `POST /api/admin/payments/:id/refund` | payments and revenue (admin) |
+| `GET /api/admin/payouts?status=review` · `POST /api/admin/payouts/:id` `{action: approve\|reject}` | host payouts (admin) |
+| `GET /api/admin/hosts` · `POST /api/admin/hosts/:id` · `GET /api/admin/communities` · `POST /api/admin/communities/:id` | |
+| `GET /api/admin/analytics?days=7\|30\|90\|365` | Totals and chart series (moderator or admin) |
+| `GET /api/admin/audience` | Who the members are, and weekly retention (moderator or admin) |
+| `GET /api/admin/activity?area&kind&userId&before&after` | Everything that happened, newest first (admin only). Opening one member's history is written to the audit log. |
+
+**Activity tracking.** Routes call `track(req, "area.what_happened")` and it is saved to `activity_events` once the request has finished. Message text, photos, IP addresses and who someone liked or messaged are never stored, and deleting an account removes the member from its events. Events are kept for `ACTIVITY_DAYS` (default 740). To track something new, add its kind to `KINDS` in `src/lib/activity.ts`, call `track()` in the route, and add its wording to `frontend/src/lib/admin/events.ts`.
 
 ## Not wired yet (next steps)
 
-- **Payments** (Stripe subscriptions → `users.plan`).
+- **Stripe account set-up**: create the webhook endpoint (`/api/payments/webhook`) with the events above, and turn on Connect (Express) for host payouts.
+- **Phone number + OTP** (registration stage 2, optional).
 - **Real-ID testing of the in-house age check** (see `verifier/README.md`) before launch.
-- **An image-safety provider** in `src/lib/media.ts → scanImage`. Without one, photos go live and rely on reports.
-- **Push notifications.** Notifications are stored and sent live; web push is next.
-- **Admin screens in the frontend.** The admin API is ready.
-- **Switching the frontend from mocks to this API.** Each mock function in `frontend/src/lib` maps to an endpoint above.
+- **An automatic nudity detector** in `src/lib/media.ts → scanImage`. Until then `PHOTO_REVIEW` holds private and ad photos for a moderator.
+- **Legal review** of the chat host feature and the Terms before launch (paid chat is regulated as a marketplace; hosts may need to be told about tax on earnings).

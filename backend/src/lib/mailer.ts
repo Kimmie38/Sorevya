@@ -35,8 +35,20 @@ export const emails = {
     subject: "Reset your Sorevya password",
     text: `Hi ${name},\n\nReset your password here:\n${url}\n\nThe link expires in 1 hour. If you didn't ask for this, your password hasn't changed.\n\nSorevya`,
   }),
+  ageApproved: (name: string) => ({
+    subject: "You're verified on Sorevya",
+    text: `Hi ${name},\n\nOur safety team has checked your ID and you're verified. Log in to set up your profile:\n${config.APP_URL}/login\n\nYour ID photos have been deleted.\n\nSorevya`,
+  }),
+  ageRejected: (name: string) => ({
+    subject: "We couldn't verify your age yet",
+    text: `Hi ${name},\n\nWe couldn't verify your age from the photos you sent. Please log in and try again with an in-date passport or UK driving licence, in good light:\n${config.APP_URL}/login\n\nYour ID photos have been deleted.\n\nSorevya`,
+  }),
   passwordChanged: (name: string) => ({
     subject: "Your Sorevya password was changed",
     text: `Hi ${name},\n\nYour password was just changed and all other devices were signed out.\n\nIf this wasn't you, reset your password straight away and contact safety@sorevya.co.uk.\n\nSorevya`,
+  }),
+  sharedInvite: (inviter: string, kind: string, profileName: string, url: string) => ({
+    subject: `${inviter} invited you to join "${profileName}" on Sorevya`,
+    text: `Hi,\n\n${inviter} would like you to join their ${kind} profile "${profileName}" on Sorevya.\n\nEvery member of a ${kind} has their own account and passes the age check themselves. Nothing is shared until you say yes.\n\nSee the invite: ${url}\n\nIf you don't know ${inviter}, ignore this email.\n\nSorevya`,
   }),
 };

@@ -29,8 +29,8 @@ async function main() {
     const hash = await hashPassword(password);
     await tx(async (db) => {
       const u = await one<{ id: string }>(
-        `INSERT INTO users (email, password_hash, display_name, dob, role, email_verified_at, age_verified_at, age_method)
-         VALUES ($1, $2, 'Sorevya Admin', '1990-01-01', 'admin', now(), now(), 'admin')
+        `INSERT INTO users (email, password_hash, display_name, dob, role, email_verified_at, age_verified_at, age_method, onboarded_at)
+         VALUES ($1, $2, 'Sorevya Admin', '1990-01-01', 'admin', now(), now(), 'admin', now())
          ON CONFLICT (email) DO UPDATE SET password_hash = $2, role = 'admin', status = 'active'
          RETURNING id`,
         [email.toLowerCase(), hash],
@@ -50,8 +50,8 @@ async function main() {
     for (const [name, dob, area, city, lat, lng, interests, lookingFor] of demo) {
       await tx(async (db) => {
         const u = await one<{ id: string }>(
-          `INSERT INTO users (email, password_hash, display_name, dob, email_verified_at, age_verified_at, age_method)
-           VALUES ($1, $2, $3, $4, now(), now(), 'demo')
+          `INSERT INTO users (email, password_hash, first_name, display_name, dob, email_verified_at, age_verified_at, age_method, onboarded_at)
+           VALUES ($1, $2, $3, $3, $4, now(), now(), 'demo', now())
            ON CONFLICT (email) DO UPDATE SET display_name = $3 RETURNING id`,
           [`${name.toLowerCase()}@demo.sorevya.test`, hash, name, dob],
           db,

@@ -1,5 +1,6 @@
 import { one, type Db, pool } from "../db.js";
-import { emit } from "./realtime.js";
+import { sendPush } from "./push.js";
+import { emit, isConnected } from "./realtime.js";
 
 /** Store a notification and push it live. */
 export async function notify(userId: string, kind: string, body: string, actorId: string | null = null, refId: string | null = null, db: Db = pool) {
@@ -11,5 +12,7 @@ export async function notify(userId: string, kind: string, body: string, actorId
     db,
   );
   emit(userId, { type: "notification", notification: n });
+  // Phone/desktop push only when they don't have Sorevya open right now.
+  if (!isConnected(userId)) sendPush(userId, kind, body, actorId).catch(() => {});
   return n;
 }

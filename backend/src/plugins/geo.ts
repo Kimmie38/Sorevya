@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { config } from "../config.js";
 import { one } from "../db.js";
+import { track } from "../lib/activity.js";
 import { isAllowed, type GeoSettings } from "../lib/geo.js";
 import { HttpError } from "../lib/http.js";
 
@@ -34,8 +35,9 @@ export function countryOf(req: FastifyRequest): string | null {
   return /^[A-Z]{2}$/.test(c) && c !== "XX" ? c : null;
 }
 
-// Routes that work from anywhere: health, region status, admin, sign-in/out for admins.
-const OPEN = [/^\/api\/health/, /^\/api\/geo\/status/, /^\/api\/admin\//, /^\/api\/auth\/(login|logout|session)/];
+// Routes that work from anywhere: health, region status, admin, sign-in/out for admins, and Stripe's webhook
+// (it comes from Stripe's servers, and is checked by its signature instead).
+const OPEN = [/^\/api\/health/, /^\/api\/geo\/status/, /^\/api\/admin\//, /^\/api\/auth\/(login|logout|session)/, /^\/api\/payments\/webhook$/];
 
 export async function geoPlugin(app: FastifyInstance) {
   app.addHook("onRequest", async (req) => {
@@ -44,6 +46,7 @@ export async function geoPlugin(app: FastifyInstance) {
     if (OPEN.some((r) => r.test(url))) return;
     const country = countryOf(req);
     if (!isAllowed(await geoSettings(), country)) {
+      track(req, "security.region_blocked");
       throw new HttpError(451, "region_blocked", "Sorevya isn't available in your region yet.", { country });
     }
   });

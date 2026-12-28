@@ -22,7 +22,9 @@ export type LiveEvent =
   | { type: "typing"; matchId: string; from: string }
   | { type: "match"; matchId: string; member: unknown }
   | { type: "notification"; notification: unknown }
-  | { type: "photo_grant"; ownerId: string; status: string };
+  | { type: "photo_grant"; ownerId: string; status: string }
+  | { type: "community_message"; communityId: string; message: unknown }
+  | { type: "community_deleted"; communityId: string; messageId: string };
 
 export function emit(userId: string, event: LiveEvent) {
   const set = sockets.get(userId);

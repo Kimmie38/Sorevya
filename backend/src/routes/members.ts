@@ -2,7 +2,27 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { many, one } from "../db.js";
 import { notFound, parse, uuid } from "../lib/http.js";
-import { MEMBER_COLS, MEMBER_FROM, MEMBER_MILES, MEMBER_VISIBLE, MOMENT_COLS, MOMENT_VISIBLE, type MemberCard } from "../lib/members.js";
+import { config } from "../config.js";
+import { track } from "../lib/activity.js";
+import { limitReached } from "../lib/http.js";
+import { isPremium, takeOne, usedToday } from "../lib/limits.js";
+import {
+  MEMBER_COLS,
+  MEMBER_FROM,
+  MEMBER_LISTED,
+  MEMBER_MILES,
+  MEMBER_SPONSORED,
+  MEMBER_VISIBLE,
+  MOMENT_COLS,
+  MOMENT_VISIBLE,
+  type MemberCard,
+} from "../lib/members.js";
+
+async function searchAllowance(userId: string, plan: string) {
+  if (isPremium(plan)) return { unlimited: true, remaining: null, daily: config.FREE_SEARCHES_PER_DAY };
+  const used = await usedToday(userId, "search");
+  return { unlimited: false, remaining: Math.max(0, config.FREE_SEARCHES_PER_DAY - used), daily: config.FREE_SEARCHES_PER_DAY };
+}
 import { requireMember } from "../plugins/auth.js";
 
 export async function memberRoutes(app: FastifyInstance) {
@@ -14,6 +34,9 @@ export async function memberRoutes(app: FastifyInstance) {
         minAge: z.coerce.number().int().min(18).max(99).optional(),
         maxAge: z.coerce.number().int().min(18).max(99).optional(),
         maxMiles: z.coerce.number().int().min(1).max(500).optional(),
+        maxKm: z.coerce.number().int().min(1).max(100).optional(),
+        profileType: z.enum(["single", "couple", "group"]).optional(),
+        connectionType: z.string().max(40).optional(),
         online: z.enum(["true", "false"]).optional(),
         interest: z.string().max(40).optional(),
         lookingFor: z.string().max(40).optional(),
@@ -22,22 +45,69 @@ export async function memberRoutes(app: FastifyInstance) {
       }),
       req.query,
     );
+    // A search = any filter or name on the first page. Free members get FREE_SEARCHES_PER_DAY a day.
+    const searching = q.offset === 0 && !!(q.minAge || q.maxAge || q.maxMiles || q.maxKm || q.online === "true" || q.interest || q.lookingFor || q.q || q.profileType || q.connectionType);
+    let remaining: number | null = null;
+    if (searching && !isPremium(me.plan)) {
+      remaining = await takeOne(me.id, "search", config.FREE_SEARCHES_PER_DAY);
+      if (remaining === null) {
+        track(req, "matching.search_limit");
+        throw limitReached("search_limit", `Free members get ${config.FREE_SEARCHES_PER_DAY} searches a day. Go Premium for unlimited searches, or try again tomorrow.`, {
+          daily: config.FREE_SEARCHES_PER_DAY,
+        });
+      }
+    }
+    if (searching) track(req, "matching.search");
+    const maxMiles = q.maxKm ? q.maxKm / 1.609 : q.maxMiles;
     const members = await many<MemberCard>(
       `SELECT ${MEMBER_COLS}
        ${MEMBER_FROM}
-       WHERE ${MEMBER_VISIBLE}
+       WHERE ${MEMBER_VISIBLE} AND ${MEMBER_LISTED}
+         AND ($10::text IS NULL OR u.account_type = $10)
+         AND ($11::text IS NULL OR $11 = ANY (p.connection_types))
          AND ($2::int IS NULL OR age_years(u.dob) >= $2)
          AND ($3::int IS NULL OR age_years(u.dob) <= $3)
-         AND ($4::int IS NULL OR ${MEMBER_MILES} <= $4)
+         AND ($4::float IS NULL OR ${MEMBER_MILES} <= $4)
          AND (NOT $5::boolean OR (pv.show_online AND u.last_active_at > now() - interval '5 minutes'))
          AND ($6::text IS NULL OR $6 = ANY (p.interests))
          AND ($7::text IS NULL OR $7 = ANY (p.looking_for))
          AND ($8::text IS NULL OR u.display_name ILIKE '%' || $8 || '%')
-       ORDER BY (pv.show_online AND u.last_active_at > now() - interval '5 minutes') DESC, u.last_active_at DESC
+       ORDER BY ${MEMBER_SPONSORED} DESC, (pv.show_online AND u.last_active_at > now() - interval '5 minutes') DESC, u.last_active_at DESC
        LIMIT 30 OFFSET $9`,
-      [me.id, q.minAge ?? null, q.maxAge ?? null, q.maxMiles ?? null, q.online === "true", q.interest ?? null, q.lookingFor ?? null, q.q || null, q.offset],
+      [me.id, q.minAge ?? null, q.maxAge ?? null, maxMiles ?? null, q.online === "true", q.interest ?? null, q.lookingFor ?? null, q.q || null, q.offset, q.profileType ?? null, q.connectionType ?? null],
     );
-    return { members, nextOffset: members.length === 30 ? q.offset + 30 : null };
+    return { members, nextOffset: members.length === 30 ? q.offset + 30 : null, searches: await searchAllowance(me.id, me.plan) };
+  });
+
+  /** How many searches are left today. */
+  app.get("/api/discover/allowance", async (req) => {
+    const me = requireMember(req);
+    return { searches: await searchAllowance(me.id, me.plan) };
+  });
+
+  /**
+   * In-app ads: sponsored members and sponsored ads near you, in your country. Shown as labelled "Sponsored"
+   * cards in the feed and the discover grid.
+   */
+  app.get("/api/sponsored", async (req) => {
+    const me = requireMember(req);
+    const [members, listings] = await Promise.all([
+      many<MemberCard>(
+        `SELECT ${MEMBER_COLS} ${MEMBER_FROM}
+         WHERE ${MEMBER_VISIBLE} AND ${MEMBER_LISTED} AND ${MEMBER_SPONSORED} AND match_between(u.id, $1) IS NULL
+         ORDER BY random() LIMIT 4`,
+        [me.id],
+      ),
+      many(
+        `SELECT l.id, l.area, l.mode, l.category, l.title, l.city, l.media_id AS "mediaId", u.display_name AS "authorName"
+         FROM listings l JOIN users u ON u.id = l.author_id
+         WHERE l.status = 'live' AND l.promoted_until > now() AND l.expires_at > now()
+           AND l.country = (SELECT country FROM users WHERE id = $1) AND l.author_id <> $1 AND NOT is_blocked(l.author_id, $1)
+         ORDER BY random() LIMIT 3`,
+        [me.id],
+      ),
+    ]);
+    return { members, listings };
   });
 
   /** One member's profile. */

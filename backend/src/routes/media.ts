@@ -2,8 +2,9 @@ import { randomUUID } from "node:crypto";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { exec, many, one, tx } from "../db.js";
+import { track } from "../lib/activity.js";
 import { badRequest, forbidden, HttpError, notFound, parse, uuid } from "../lib/http.js";
-import { deleteFile, getFile, processImage, putFile, scanImage } from "../lib/media.js";
+import { deleteFile, getFile, processImage, putFile, scanImage, type MediaKind } from "../lib/media.js";
 import { notify } from "../lib/notify.js";
 import { emit } from "../lib/realtime.js";
 import { requireMember, requireUser } from "../plugins/auth.js";
@@ -28,7 +29,7 @@ export async function readUpload(req: FastifyRequest) {
 }
 
 /** Process, store and safety-scan an image; returns the media row. */
-export async function saveImage(ownerId: string, kind: "profile" | "private" | "moment", file: Buffer, position = 0) {
+export async function saveImage(ownerId: string, kind: MediaKind, file: Buffer, position = 0) {
   const img = await processImage(file);
   const id = randomUUID();
   const key = `${kind}/${id}.webp`;
@@ -41,7 +42,7 @@ export async function saveImage(ownerId: string, kind: "profile" | "private" | "
   await exec(`UPDATE media SET status = $2 WHERE id = $1`, [id, verdict]);
   if (verdict === "rejected") {
     await deleteFile(key);
-    throw new HttpError(422, "photo_rejected", "That photo can't be used here. Public photos can't contain nudity.");
+    throw new HttpError(422, "photo_rejected", "That photo can't be used. Nudity and sexual images aren't allowed anywhere on Sorevya.");
   }
   return { id, status: verdict, width: img.width, height: img.height };
 }
@@ -56,6 +57,7 @@ export async function mediaRoutes(app: FastifyInstance) {
     const count = await one<{ n: number }>(`SELECT count(*)::int AS n FROM media WHERE owner_id = $1 AND kind = $2 AND status <> 'rejected'`, [u.id, kind]);
     if ((count?.n ?? 0) >= MAX_PHOTOS[kind]) throw badRequest("too_many_photos", `You can have up to ${MAX_PHOTOS[kind]} ${kind === "private" ? "private" : "public"} photos`);
     const saved = await saveImage(u.id, kind, file, count?.n ?? 0);
+    track(req, "profile.photo_added", { private: kind === "private" });
     return reply.status(201).send({ photo: { id: saved.id, private: kind === "private", status: saved.status, position: count?.n ?? 0 } });
   });
 
@@ -68,6 +70,7 @@ export async function mediaRoutes(app: FastifyInstance) {
     );
     if (!row) throw notFound();
     await deleteFile(row.storage_key);
+    track(req, "profile.photo_removed");
     return { ok: true };
   });
 
@@ -96,6 +99,8 @@ export async function mediaRoutes(app: FastifyInstance) {
              WHEN 'moment' THEN EXISTS (
                SELECT 1 FROM moments mo WHERE mo.media_id = m.id AND mo.deleted_at IS NULL
                  AND (mo.audience = 'everyone' OR match_between(mo.author_id, $2) IS NOT NULL))
+             WHEN 'listing' THEN EXISTS (SELECT 1 FROM listings l WHERE l.media_id = m.id AND l.status = 'live')
+             WHEN 'group' THEN EXISTS (SELECT 1 FROM communities c WHERE c.media_id = m.id AND c.status = 'active')
              ELSE false
            END
          ) AS allowed
@@ -143,6 +148,7 @@ export async function mediaRoutes(app: FastifyInstance) {
       emit(me.id, { type: "message", matchId, message: msg });
       await notify(ownerId, "photo_request", `${me.displayName} asked to see your private photos`, me.id, matchId, db);
     });
+    track(req, "messages.photo_request");
     return { status: "requested" };
   });
 
@@ -173,6 +179,7 @@ export async function mediaRoutes(app: FastifyInstance) {
         await notify(viewerId, "photo_granted", `${me.displayName} shared their private photos with you`, me.id, matchId, db);
       }
     });
+    track(req, grant ? "messages.photo_shared" : "messages.photo_declined");
     emit(viewerId, { type: "photo_grant", ownerId: me.id, status });
     return { status };
   });
@@ -182,6 +189,7 @@ export async function mediaRoutes(app: FastifyInstance) {
     const me = requireUser(req);
     const viewerId = uuid((req.params as { viewerId: string }).viewerId);
     await exec(`UPDATE photo_grants SET status = 'revoked', updated_at = now() WHERE owner_id = $1 AND viewer_id = $2`, [me.id, viewerId]);
+    track(req, "messages.photo_revoked");
     emit(viewerId, { type: "photo_grant", ownerId: me.id, status: "revoked" });
     return { ok: true };
   });

@@ -1,7 +1,9 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { exec, many, one } from "../db.js";
-import { badRequest, notFound, parse, uuid } from "../lib/http.js";
+import { track } from "../lib/activity.js";
+import { badRequest, contentBlocked, notFound, parse, uuid } from "../lib/http.js";
+import { guard } from "../lib/moderation.js";
 import { deleteFile } from "../lib/media.js";
 import { MEMBER_COLS, MEMBER_FROM, MEMBER_VISIBLE, MOMENT_COLS, MOMENT_VISIBLE, type MemberCard } from "../lib/members.js";
 import { notify } from "../lib/notify.js";
@@ -84,6 +86,7 @@ export async function momentRoutes(app: FastifyInstance) {
     );
     const audience =
       f.audience ?? (await one<{ a: "everyone" | "matches" }>(`SELECT moments_audience AS a FROM privacy WHERE user_id = $1`, [me.id]))?.a ?? "everyone";
+    if (f.caption) await guard(f.caption, "caption", { userId: me.id, kind: "moment" }, contentBlocked);
     const media = await saveImage(me.id, "moment", file);
     const row = await one<{ id: string }>(`INSERT INTO moments (author_id, media_id, caption, audience) VALUES ($1, $2, $3, $4) RETURNING id`, [
       me.id,
@@ -91,6 +94,7 @@ export async function momentRoutes(app: FastifyInstance) {
       f.caption,
       audience,
     ]);
+    track(req, "moments.posted", { audience });
     const [moment] = await hydrate(me.id, [await visibleMoment(me.id, row!.id)]);
     return reply.status(201).send({ moment });
   });
@@ -99,6 +103,7 @@ export async function momentRoutes(app: FastifyInstance) {
     const me = requireMember(req);
     const id = uuid((req.params as { id: string }).id);
     const b = parse(z.object({ audience: z.enum(["everyone", "matches"]).optional(), caption: z.string().trim().max(280).optional() }), req.body);
+    if (b.caption) await guard(b.caption, "caption", { userId: me.id, kind: "moment", id }, contentBlocked);
     const n = await exec(
       `UPDATE moments SET audience = COALESCE($3, audience), caption = COALESCE($4, caption) WHERE id = $1 AND author_id = $2 AND deleted_at IS NULL`,
       [id, me.id, b.audience ?? null, b.caption ?? null],
@@ -117,6 +122,7 @@ export async function momentRoutes(app: FastifyInstance) {
     );
     if (!row) throw notFound();
     await deleteFile(row.storage_key);
+    track(req, "moments.removed");
     return { ok: true };
   });
 
@@ -126,6 +132,7 @@ export async function momentRoutes(app: FastifyInstance) {
     const id = uuid((req.params as { id: string }).id);
     const m = await visibleMoment(me.id, id);
     const added = await exec(`INSERT INTO moment_likes (moment_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`, [id, me.id]);
+    if (added) track(req, "moments.liked");
     if (added && m.authorId !== me.id) await notify(m.authorId, "moment_like", `${me.displayName} liked your moment`, me.id, id);
     return { liked: true, likes: m.likes + added };
   });
@@ -157,11 +164,13 @@ export async function momentRoutes(app: FastifyInstance) {
     const id = uuid((req.params as { id: string }).id);
     const { body } = parse(z.object({ body: z.string().trim().min(1).max(300) }), req.body);
     const m = await visibleMoment(me.id, id);
+    await guard(body, "comment", { userId: me.id, kind: "comment" }, contentBlocked);
     const comment = await one(
       `WITH c AS (INSERT INTO moment_comments (moment_id, author_id, body) VALUES ($1, $2, $3) RETURNING *)
        SELECT ${COMMENT_COLS} FROM c JOIN users u ON u.id = c.author_id`,
       [id, me.id, body],
     );
+    track(req, "moments.commented");
     if (m.authorId !== me.id) await notify(m.authorId, "moment_comment", `${me.displayName} commented: ${body.slice(0, 60)}`, me.id, id);
     return reply.status(201).send({ comment });
   });

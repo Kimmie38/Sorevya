@@ -47,12 +47,16 @@ export async function processImage(input: Buffer) {
 
 export type ScanVerdict = "live" | "review" | "rejected";
 
+export type MediaKind = "profile" | "private" | "moment" | "listing" | "group";
+
 /**
- * Safety scan hook. Plug a provider in here (e.g. Hive, AWS Rekognition, Sightengine):
- * nudity on public photos/moments → 'rejected' or 'review', minors → 'rejected' + urgent report.
- * Without a provider every image goes live, and members can still report it.
+ * Safety scan. Nudity and sexually explicit images aren't allowed anywhere on Sorevya, private photos included.
+ * Plug an automatic detector in here (e.g. Hive, AWS Rekognition, Sightengine) to return 'rejected' for nudity.
+ * Until one is connected, PHOTO_REVIEW decides which uploads wait for a moderator before anyone else sees them:
+ * 'private' (default) = private photos and ad photos, 'all' = everything, 'none' = nothing (members can still report).
  */
-export async function scanImage(_data: Buffer, kind: "profile" | "private" | "moment"): Promise<ScanVerdict> {
-  void kind;
+export async function scanImage(_data: Buffer, kind: MediaKind): Promise<ScanVerdict> {
+  if (config.PHOTO_REVIEW === "all") return "review";
+  if (config.PHOTO_REVIEW === "private" && (kind === "private" || kind === "listing")) return "review";
   return "live";
 }
