@@ -1,9 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { landingPhotos } from "@/lib/photos";
-import { ArrowRight, Heart, MessageCircle, Users } from "./icons";
+import { ArrowRight, ChevronLeft, ChevronRight, Heart, MessageCircle, Users } from "./icons";
 import { Reveal } from "./motion/Reveal";
 import { SectionHeading } from "./SectionHeading";
 
@@ -33,6 +33,113 @@ const Chip = ({ children, className = "" }: { children: ReactNode; className?: s
   <span className={`absolute flex items-center gap-1.5 rounded-full bg-plum-950/75 px-3 py-1.5 text-xs font-semibold text-cream-50 backdrop-blur ${className}`}>{children}</span>
 );
 
+const SLIDES: { src: string; chip: string; title: string; body: string }[] = [
+  { src: landingPhotos.friends, chip: "Socials & events", title: "Friday plans, sorted", body: "Meet people who are into the same things, near you." },
+  { src: landingPhotos.diverseSelfie, chip: "Communities", title: "Find your crew", body: "Group chats for every interest, from hikes to house parties." },
+  { src: landingPhotos.girlsNight, chip: "Friendship", title: "Girls' night out", body: "Not everything has to be a date. Make friends too." },
+  { src: landingPhotos.couple, chip: "Dating", title: "Then, just the two of you", body: "Verified people, real chemistry, no pressure." },
+  { src: landingPhotos.adaeze, chip: "Adaeze, 29 · Lagos", title: "Real, verified people", body: "Every member passes an ID and selfie age check." },
+  { src: landingPhotos.diverseWave, chip: "Worldwide", title: "Open-minded, everywhere", body: "Singles, couples and groups, from Lagos to London." },
+  { src: landingPhotos.brunchClub, chip: "Moments", title: "Sunday brunch club", body: "Share your day. Choose who sees it." },
+];
+
+/** A sliding gallery of people: swipe, use the arrows or let it play. Pauses on hover and when it's off screen. */
+function Gallery() {
+  const track = useRef<HTMLDivElement>(null);
+  const [i, setI] = useState(0);
+  const [paused, setPaused] = useState(false);
+
+  const go = useCallback((n: number) => {
+    const el = track.current;
+    if (!el) return;
+    const next = (n + SLIDES.length) % SLIDES.length;
+    el.scrollTo({ left: next * el.clientWidth, behavior: "smooth" });
+  }, []);
+
+  // Keep the dots in step with swipes
+  useEffect(() => {
+    const el = track.current;
+    if (!el) return;
+    const on = () => setI(Math.round(el.scrollLeft / Math.max(1, el.clientWidth)));
+    el.addEventListener("scroll", on, { passive: true });
+    return () => el.removeEventListener("scroll", on);
+  }, []);
+
+  // Auto-play (not for people who prefer reduced motion, nor while the tab is hidden)
+  useEffect(() => {
+    if (paused || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    const t = setTimeout(() => document.visibilityState === "visible" && go(i + 1), 4500);
+    return () => clearTimeout(t);
+  }, [i, paused, go]);
+
+  // A swipe pauses it for a moment, then it carries on
+  const resumeLater = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const touched = () => {
+    setPaused(true);
+    clearTimeout(resumeLater.current);
+    resumeLater.current = setTimeout(() => setPaused(false), 8000);
+  };
+
+  return (
+    <div
+      className="relative h-full"
+      onPointerEnter={(e) => e.pointerType === "mouse" && setPaused(true)}
+      onPointerLeave={(e) => e.pointerType === "mouse" && setPaused(false)}
+      onTouchStart={touched}
+      aria-roledescription="carousel"
+      aria-label="Moments from members"
+    >
+      <div ref={track} className="flex h-full snap-x snap-mandatory overflow-x-auto rounded-[1.75rem] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        {SLIDES.map((sl, n) => (
+          <div key={sl.src} className="h-full w-full shrink-0 snap-center" aria-roledescription="slide" aria-label={`${n + 1} of ${SLIDES.length}`} aria-hidden={n !== i}>
+            <Photo src={sl.src} className="h-full">
+              <Chip className="left-4 top-4">
+                <Users size={14} className="text-gold-300" /> {sl.chip}
+              </Chip>
+              <div className={`absolute inset-x-5 bottom-12 transition-all duration-700 ${n === i ? "translate-y-0 opacity-100" : "translate-y-3 opacity-0"}`}>
+                <p className="font-display text-2xl font-semibold text-cream-50 sm:text-3xl">{sl.title}</p>
+                <p className="mt-1 text-sm text-cream-200">{sl.body}</p>
+              </div>
+            </Photo>
+          </div>
+        ))}
+      </div>
+
+      {/* Arrows */}
+      <button
+        type="button"
+        onClick={() => go(i - 1)}
+        aria-label="Previous photo"
+        className="absolute left-3 top-1/2 hidden h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-plum-950/60 text-cream-50 backdrop-blur transition-colors hover:bg-plum-950/85 sm:flex"
+      >
+        <ChevronLeft size={20} />
+      </button>
+      <button
+        type="button"
+        onClick={() => go(i + 1)}
+        aria-label="Next photo"
+        className="absolute right-3 top-1/2 hidden h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-plum-950/60 text-cream-50 backdrop-blur transition-colors hover:bg-plum-950/85 sm:flex"
+      >
+        <ChevronRight size={20} />
+      </button>
+
+      {/* Dots */}
+      <div className="absolute inset-x-0 bottom-4 flex justify-center gap-1.5">
+        {SLIDES.map((sl, n) => (
+          <button
+            key={sl.src}
+            type="button"
+            onClick={() => go(n)}
+            aria-label={`Show photo ${n + 1}`}
+            aria-current={n === i}
+            className={`h-1.5 rounded-full transition-all duration-500 ${n === i ? "w-6 bg-gold-300" : "w-1.5 bg-cream-50/50 hover:bg-cream-50/80"}`}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
+
 /** Landing: a collage of the kind of moments members share. */
 export function RealMoments() {
   return (
@@ -52,15 +159,7 @@ export function RealMoments() {
 
         <div className="mt-12 grid auto-rows-[9.5rem] grid-cols-2 gap-3 sm:auto-rows-[11rem] sm:gap-4 lg:grid-cols-4">
           <Reveal className="col-span-2 row-span-2">
-            <Photo src={landingPhotos.friends} className="h-full">
-              <Chip className="left-4 top-4">
-                <Users size={14} className="text-gold-300" /> Socials &amp; events
-              </Chip>
-              <div className="absolute inset-x-5 bottom-5">
-                <p className="font-display text-2xl font-semibold text-cream-50 sm:text-3xl">Friday plans, sorted</p>
-                <p className="mt-1 text-sm text-cream-200">Meet people who are into the same things, near you.</p>
-              </div>
-            </Photo>
+            <Gallery />
           </Reveal>
           <Reveal>
             <Photo src={landingPhotos.brunch} className="h-full">

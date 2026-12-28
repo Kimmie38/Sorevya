@@ -57,6 +57,14 @@ export const scenePhotos: Record<string, string> = {
 /** Landing page imagery. */
 export const landingPhotos = {
   friends: u("1630952588640-0204d5d48021", 1200),
+  // Sliding gallery on the landing page: a mix of people
+  diverseSelfie: u("1758272133803-1cbb513689ca", 1200),
+  diverseWave: u("1758275557296-0340762a4ab3", 1200),
+  girlsNight: u("1607748862156-7c548e7e98f4", 1200),
+  couple: u("1776217659293-99b03244039d", 1200),
+  brunchClub: u("1771395834098-ded1cc2b297c", 1200),
+  laughing: u("1511988617509-a57c8a288659", 1200),
+  adaeze: u("1770419252442-1485fd76cdb2", 1000),
   toast: u("1568644396922-5c3bfae12521", 900),
   table: u("1681641090195-5adb0c54eeb0", 900),
   gig: u("1540039155733-5bb30b53aa14", 900),
