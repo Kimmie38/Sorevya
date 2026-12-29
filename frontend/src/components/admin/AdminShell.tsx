@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { createContext, useContext, useEffect, useState, type ComponentType, type ReactNode, type SVGProps } from "react";
+import { createContext, useCallback, useContext, useEffect, useState, type ComponentType, type ReactNode, type SVGProps } from "react";
 import { getAnalytics, type Days } from "@/lib/admin/analytics";
 import { adminPath, adminsOnly, SECTIONS, type SectionId } from "@/lib/admin/sections";
 import { logout, refreshSession } from "@/lib/auth/api";
@@ -11,6 +11,7 @@ import { isStaff } from "@/lib/auth/session";
 import { useSession } from "@/lib/auth/useSession";
 import { BarChart, Camera, Coins, Flag, Flame, Globe, Home, IdCard, Lock, LogOut, Megaphone, MessageCircle, Users } from "../icons";
 import type { AnalyticsData, View } from "./Analytics";
+import { IdleSignOut } from "./IdleSignOut";
 import { useLoad } from "./ui";
 
 const ICONS: Record<SectionId, ComponentType<SVGProps<SVGSVGElement> & { size?: number }>> = {
@@ -53,6 +54,11 @@ export function AdminShell({ children }: { children: ReactNode }) {
   const router = useRouter();
   const pathname = usePathname() ?? "/admin";
   const [checked, setChecked] = useState(false);
+  const [timedOut, setTimedOut] = useState(false);
+  const onTimeout = useCallback(() => {
+    setTimedOut(true); // hides the page at once, before the request below finishes
+    void logout();
+  }, []);
 
   useEffect(() => {
     refreshSession().finally(() => setChecked(true));
@@ -64,7 +70,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
     !checked || session === undefined
       ? null
       : session === null
-        ? `/login?next=${encodeURIComponent(pathname)}`
+        ? `/login?next=${encodeURIComponent(pathname)}${timedOut ? "&timeout=1" : ""}`
         : !isStaff(session)
           ? "/app"
           : section && adminsOnly(section) && !isAdmin
@@ -74,7 +80,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
     if (away) router.replace(away);
   }, [away, router]);
 
-  if (!checked || !session || away) {
+  if (!checked || !session || away || timedOut) {
     return (
       <div className="flex min-h-dvh items-center justify-center">
         <Image src="/brand/sorevya-mark.png" alt="Loading" width={90} height={72} className="animate-pulse" />
@@ -84,6 +90,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
   return (
     <Frame name={session.displayName} email={session.email} isAdmin={isAdmin} current={section}>
       {children}
+      <IdleSignOut minutes={session.idleMinutes ?? 5} onTimeout={onTimeout} onSignOut={() => void logout()} />
     </Frame>
   );
 }

@@ -97,7 +97,7 @@ export async function getMoney(days: Days): Promise<MoneyStats> {
 }
 
 export async function getActivity(q: { area?: Area; userId?: string; before?: number; after?: number } = {}): Promise<ActivityPage> {
-  return api<ActivityPage>("/api/admin/activity", { query: q });
+  return api<ActivityPage>("/api/admin/activity", { query: q, background: q.after !== undefined });
 }
 
 export const total = (a: Analytics, ...kinds: string[]) => kinds.reduce((sum, k) => sum + (a.totals[k]?.now ?? 0), 0);

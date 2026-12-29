@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { site } from "@/lib/site";
 
@@ -17,13 +18,17 @@ const MAX_AGE_DAYS = 30;
  * later to protect adult-oriented routes server-side.
  */
 export function AgeGate() {
+  const pathname = usePathname();
   const [show, setShow] = useState(false);
   const confirmRef = useRef<HTMLButtonElement>(null);
 
+  // Checked on every page change, so skipping it for staff never skips it for the rest of the site.
   useEffect(() => {
+    const next = pathname === "/login" ? new URLSearchParams(window.location.search).get("next") : null;
+    const staffArea = [pathname, next].some((p) => /^\/admin(\/|$)/.test(p ?? ""));
     const ok = document.cookie.split("; ").some((c) => c === `${COOKIE}=1`);
-    if (!ok) setShow(true);
-  }, []);
+    setShow(!ok && !staffArea);
+  }, [pathname]);
 
   useEffect(() => {
     if (!show) return;

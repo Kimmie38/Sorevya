@@ -225,6 +225,10 @@ function LoginPane({ onSwitch }: { onSwitch: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [lockedFor, setLockedFor] = useState(0);
+  const [timedOut, setTimedOut] = useState(false);
+
+  // Sent here by the admin area after a few minutes without activity
+  useEffect(() => setTimedOut(new URLSearchParams(window.location.search).has("timeout")), []);
 
   // Magic sign-in link from the email: /login?magic=TOKEN
   useEffect(() => {
@@ -267,6 +271,7 @@ function LoginPane({ onSwitch }: { onSwitch: () => void }) {
       <Item i={0}>
         <h1 className="font-display text-3xl font-semibold tracking-wide text-cream-50">Login</h1>
       </Item>
+      {timedOut && !error && <Alert>You were signed out because you weren&apos;t active. Log in to carry on.</Alert>}
       {error && (
         <Alert>
           {error}

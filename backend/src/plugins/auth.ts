@@ -9,6 +9,11 @@ export const SESSION_COOKIE = "sv_session";
 /** Premium lasts until premium_until (null = no end date, e.g. given by staff). */
 export const EFFECTIVE_PLAN = `(CASE WHEN u.plan <> 'free' AND (u.premium_until IS NULL OR u.premium_until > now()) THEN u.plan ELSE 'free' END)`;
 
+/** Requests the admin pages make by themselves (live refresh). They don't keep someone signed in. */
+const BACKGROUND_HEADER = "x-background";
+/** The browser reports activity at most every 30 s, so the server allows a little longer than the on-screen countdown. */
+const STAFF_IDLE_SECONDS = config.STAFF_IDLE_MINUTES * 60 + 60;
+
 export type SessionUser = {
   id: string;
   email: string;
@@ -39,19 +44,25 @@ export async function authPlugin(app: FastifyInstance) {
   app.addHook("onRequest", async (req) => {
     const token = req.cookies[SESSION_COOKIE];
     if (!token) return;
-    const row = await one<SessionUser & { lastActive: Date }>(
+    const row = await one<SessionUser & { lastActive: Date; lastSeen: Date }>(
       `SELECT u.id, u.email, u.display_name AS "displayName", u.role, u.status, u.country,
               ${EFFECTIVE_PLAN} AS plan,
               (u.email_verified_at IS NOT NULL) AS "emailVerified",
               (u.age_verified_at IS NOT NULL) AS "ageVerified",
-              s.id AS "sessionId", u.last_active_at AS "lastActive"
+              s.id AS "sessionId", u.last_active_at AS "lastActive", s.last_seen_at AS "lastSeen"
        FROM sessions s JOIN users u ON u.id = s.user_id
-       WHERE s.token_hash = $1 AND s.expires_at > now() AND u.status IN ('active', 'suspended')`,
-      [sha256(token)],
+       WHERE s.token_hash = $1 AND s.expires_at > now() AND u.status IN ('active', 'suspended')
+         AND (u.role = 'member' OR (s.last_seen_at > now() - make_interval(secs => $2) AND s.created_at > now() - make_interval(hours => $3)))`,
+      [sha256(token), STAFF_IDLE_SECONDS, config.STAFF_SESSION_HOURS],
     );
     if (!row) return;
-    const { lastActive, ...user } = row;
+    const { lastActive, lastSeen, ...user } = row;
     req.user = user;
+    if (user.role !== "member") {
+      if (req.headers[BACKGROUND_HEADER]) return;
+      // Awaited: this is what keeps a member of staff signed in.
+      if (Date.now() - new Date(lastSeen).getTime() > 15_000) await exec(`UPDATE sessions SET last_seen_at = now() WHERE id = $1`, [user.sessionId]);
+    }
     // Cheap "last active" + session touch, at most once a minute.
     if (Date.now() - new Date(lastActive).getTime() > 60_000) {
       exec(`UPDATE users SET last_active_at = now() WHERE id = $1`, [user.id]).catch(() => {});
@@ -70,14 +81,16 @@ const cookieOpts = () => ({
   maxAge: config.SESSION_DAYS * 24 * 60 * 60,
 });
 
-/** Create a session and set the httpOnly cookie. */
+/** Create a session and set the httpOnly cookie. Staff get a short one that also ends with the browser, whatever they ticked. */
 export async function startSession(req: FastifyRequest, reply: FastifyReply, userId: string, db: Db = pool, remember = true) {
   const token = newToken();
+  const staff = (await one<{ staff: boolean }>(`SELECT role <> 'member' AS staff FROM users WHERE id = $1`, [userId], db))?.staff;
+  if (staff) remember = false;
   // "Remember me" off: browser-session cookie and a 1-day server expiry.
   await exec(
     `INSERT INTO sessions (user_id, token_hash, user_agent, expires_at)
-     VALUES ($1, $2, $3, now() + make_interval(days => $4))`,
-    [userId, sha256(token), String(req.headers["user-agent"] ?? "").slice(0, 200), remember ? config.SESSION_DAYS : 1],
+     VALUES ($1, $2, $3, now() + make_interval(hours => $4))`,
+    [userId, sha256(token), String(req.headers["user-agent"] ?? "").slice(0, 200), staff ? config.STAFF_SESSION_HOURS : remember ? config.SESSION_DAYS * 24 : 24],
     db,
   );
   await exec(`UPDATE users SET failed_logins = 0, locked_until = NULL, last_active_at = now() WHERE id = $1`, [userId], db);

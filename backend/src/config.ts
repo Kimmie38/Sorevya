@@ -18,6 +18,10 @@ const schema = z.object({
   /** Cookie domain, e.g. .sorevya.co.uk so app + api subdomains share the session */
   COOKIE_DOMAIN: z.string().optional(),
   SESSION_DAYS: z.coerce.number().default(30),
+  /** Staff are signed out after this many minutes without doing anything … */
+  STAFF_IDLE_MINUTES: z.coerce.number().int().min(2).max(120).default(5),
+  /** … and after this many hours whatever they're doing */
+  STAFF_SESSION_HOURS: z.coerce.number().int().min(1).max(24).default(8),
 
   /** Only trust CF-IPCountry when the API sits behind Cloudflare */
   TRUST_CLOUDFLARE: bool.default("false"),

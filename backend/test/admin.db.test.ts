@@ -272,3 +272,51 @@ test("a new member appears in admin with the country they chose, and the staff l
   assert.equal(entry.action, "user.suspended");
   assert.equal(entry.targetName, "Ada");
 });
+
+test("staff sessions are short, and only real activity keeps them open", { skip }, async () => {
+  const a = await person("admin");
+  const m = await person();
+  const idle = (who: Who, ago: string) => db.exec(`UPDATE sessions SET last_seen_at = now() - $2::interval WHERE user_id = $1`, [who.id, ago]);
+  const seen = async () => (await db.one<{ s: number }>(`SELECT extract(epoch FROM now() - last_seen_at)::int AS s FROM sessions WHERE user_id = $1`, [a.id]))!.s;
+
+  assert.equal((await call(a, "GET", "/api/auth/session")).session.idleMinutes, 5);
+  assert.equal((await call(m, "GET", "/api/auth/session")).session.idleMinutes, undefined);
+
+  // A live refresh works but doesn't count as activity; a normal request does.
+  await idle(a, "4 minutes");
+  const bg = await app.inject({ method: "GET", url: "/api/admin/activity", headers: { cookie: a.cookie, "x-background": "1" } });
+  assert.equal(bg.statusCode, 200);
+  assert.ok((await seen()) >= 240);
+  await call(a, "GET", "/api/admin/stats");
+  assert.ok((await seen()) < 5);
+
+  await idle(a, "7 minutes");
+  await call(a, "GET", "/api/admin/stats", undefined, 401);
+  assert.equal((await call(a, "GET", "/api/auth/session")).session, null);
+  await idle(m, "7 minutes");
+  assert.ok((await call(m, "GET", "/api/auth/session")).session, "members stay signed in");
+
+  // Eight hours at most, however busy
+  await db.exec(`UPDATE sessions SET last_seen_at = now(), created_at = now() - interval '9 hours' WHERE user_id = $1`, [a.id]);
+  await call(a, "GET", "/api/admin/stats", undefined, 401);
+});
+
+test("an admin login skips the age check, ends with the browser, and the area is closed to everyone else", { skip }, async () => {
+  const { hashPassword } = await import("../src/lib/crypto.ts");
+  const hash = await hashPassword("Test-password-1");
+  const login = async (who: Who) => {
+    await db.exec(`UPDATE users SET password_hash = $2, email_verified_at = NULL, age_verified_at = NULL, onboarded_at = NULL WHERE id = $1`, [who.id, hash]);
+    const res = await app.inject({ method: "POST", url: "/api/auth/login", payload: { email: who.email, password: "Test-password-1", remember: true }, headers: { "x-forwarded-for": `10.9.0.${++ip & 255}` } });
+    assert.equal(res.statusCode, 200, res.body);
+    const c = res.cookies.find((x) => x.name === "sv_session")!;
+    return { who: { ...who, cookie: `sv_session=${c.value}` }, maxAge: c.maxAge, role: res.json().session.role };
+  };
+  const a = await login(await person("admin"));
+  assert.equal(a.role, "admin");
+  assert.equal(a.maxAge, undefined);
+  await call(a.who, "GET", "/api/admin/stats");
+  const m = await login(await person());
+  assert.ok(m.maxAge! > 86400);
+  await call(m.who, "GET", "/api/admin/stats", undefined, 403);
+  await call(null, "GET", "/api/admin/stats", undefined, 401);
+});

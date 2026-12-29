@@ -31,6 +31,8 @@ export type Session = {
   credits?: number;
   isHost?: boolean;
   shared?: { id: string; kind: "couple" | "group"; name: string; status: "active" | "invited"; role: "owner" | "member" } | null;
+  /** Staff only: minutes without activity before they're signed out */
+  idleMinutes?: number;
 };
 
 /** Staff use /admin and members use /app. An account is one or the other. */

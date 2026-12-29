@@ -1,3 +1,5 @@
+import { clearSession } from "../auth/session";
+
 /**
  * Talks to the Sorevya API (../backend).
  *
@@ -20,7 +22,14 @@ export class HttpError extends Error {
   }
 }
 
-type Opts = { method?: string; body?: unknown; form?: FormData; query?: Record<string, string | number | boolean | undefined | null> };
+type Opts = {
+  method?: string;
+  body?: unknown;
+  form?: FormData;
+  query?: Record<string, string | number | boolean | undefined | null>;
+  /** Made by the page itself, not the person: doesn't count as activity, so it won't keep staff signed in */
+  background?: boolean;
+};
 
 export async function api<T = Record<string, unknown>>(path: string, o: Opts = {}): Promise<T> {
   let url = API_BASE + path;
@@ -35,7 +44,7 @@ export async function api<T = Record<string, unknown>>(path: string, o: Opts = {
     res = await fetch(url, {
       method: o.method ?? (o.body !== undefined || o.form ? "POST" : "GET"),
       credentials: "include",
-      headers: o.body !== undefined ? { "Content-Type": "application/json" } : undefined,
+      headers: { ...(o.body !== undefined && { "Content-Type": "application/json" }), ...(o.background && { "X-Background": "1" }) },
       body: o.form ?? (o.body !== undefined ? JSON.stringify(o.body) : undefined),
     });
   } catch {
@@ -43,6 +52,8 @@ export async function api<T = Record<string, unknown>>(path: string, o: Opts = {
   }
   const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
   if (!res.ok) {
+    // Staff session ended on the server: AdminShell sees this and goes to the login page.
+    if (res.status === 401 && path.startsWith("/api/admin/")) clearSession();
     throw new HttpError(String(data.message ?? "Something went wrong. Please try again."), res.status, String(data.error ?? "unknown"), data);
   }
   return data as T;

@@ -1,4 +1,5 @@
 import { one, type Db, pool } from "../db.js";
+import { config } from "../config.js";
 import { EFFECTIVE_PLAN } from "../plugins/auth.js";
 
 /** The session object the frontend uses (mirrors frontend/src/lib/auth/session.ts). */
@@ -23,6 +24,8 @@ export type SessionPayload = {
   credits: number;
   isHost: boolean;
   shared: { id: string; kind: string; name: string; status: string; role: string } | null;
+  /** Staff only: minutes without activity before they're signed out */
+  idleMinutes?: number;
 };
 
 export async function sessionPayload(userId: string, db: Db = pool): Promise<SessionPayload> {
@@ -47,5 +50,5 @@ export async function sessionPayload(userId: string, db: Db = pool): Promise<Ses
     db,
   );
   if (!row) throw new Error("user missing");
-  return row;
+  return row.role === "member" ? row : { ...row, idleMinutes: config.STAFF_IDLE_MINUTES };
 }

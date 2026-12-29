@@ -46,6 +46,13 @@ async function live<T>(fn: () => Promise<T>): Promise<T> {
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const jitter = (base: number) => base + Math.round(Math.random() * 400);
 
+/** The demo site has no server to check a staff password, so say so instead of treating staff as a new member. */
+function noStaffInDemo(email: string) {
+  const forAdmin = new URLSearchParams(window.location.search).get("next")?.startsWith("/admin");
+  if (forAdmin || /^(admin|moderator)@/i.test(email.trim()))
+    throw new ApiError("Admin login isn't available on this demo site. It isn't connected to the Sorevya server yet.", "unknown");
+}
+
 let failedLogins = 0;
 let lockedUntil = 0;
 
@@ -72,6 +79,7 @@ export async function login(input: { email: string; password: string; remember: 
     });
   }
   await wait(jitter(900));
+  noStaffInDemo(input.email);
   const now = Date.now();
   if (lockedUntil > now) {
     throw new ApiError("Too many attempts. Please wait a moment and try again.", "rate_limited", Math.ceil((lockedUntil - now) / 1000));
@@ -147,6 +155,7 @@ export async function register(input: RegisterInput): Promise<Session> {
     });
   }
   await wait(jitter(1200));
+  noStaffInDemo(input.email);
   try {
     localStorage.removeItem("sorevya_demo_onboarding"); // fresh demo account, fresh profile
     localStorage.removeItem("sorevya_demo_platform");
