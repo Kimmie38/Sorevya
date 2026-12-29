@@ -6,6 +6,11 @@
   "engines": { "node": ">=20.9" },
   "scripts": {
     "dev": "tsx watch --env-file=.env src/index.ts",
+    "dev:local": "npm run db:start && npm run dev",
+    "demo:add": "tsx --env-file=.env src/demo-data.ts add",
+    "demo:clear": "tsx --env-file=.env src/demo-data.ts clear",
+    "db:start": "node scripts/local-db.mjs start",
+    "db:stop": "node scripts/local-db.mjs stop",
     "build": "tsc -p tsconfig.json",
     "start": "node dist/index.js",
     "migrate": "tsx --env-file=.env src/migrate.ts",

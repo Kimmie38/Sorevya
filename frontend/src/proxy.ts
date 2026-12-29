@@ -5,9 +5,8 @@ import { NextResponse, type NextRequest } from "next/server";
  * The role comes from the API each time, so removing someone's access works straight away.
  * This is the front door. The data has its own lock: every /api/admin route checks the role again.
  *
- * Demo mode has no server session to check (its data is made up), so there AdminShell does the redirecting.
+ * There is no demo version of the admin area: without the API (API_ORIGIN) nobody gets in.
  */
-const DEMO = process.env.NEXT_PUBLIC_DEMO_MODE !== "false";
 const API = (process.env.API_ORIGIN || process.env.NEXT_PUBLIC_API_URL || "").replace(/\/$/, "");
 const ADMINS_ONLY = /^\/admin\/(activity|countries|staff-log|payments)(\/|$)/;
 
@@ -25,7 +24,6 @@ async function roleOf(req: NextRequest): Promise<string | null> {
 }
 
 export async function proxy(req: NextRequest) {
-  if (DEMO) return NextResponse.next();
   const { pathname } = req.nextUrl;
   const go = (to: string) => NextResponse.redirect(new URL(to, req.url));
 

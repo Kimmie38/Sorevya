@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { timeAgo } from "@/lib/api/client";
 import * as M from "@/lib/admin/money";
 import { gbp, PRODUCTS, type ProductId } from "@/lib/platform/payments";
@@ -81,6 +81,10 @@ export function AdsReview() {
               </div>
               <p className="mt-3 font-semibold text-cream-50">{l.title}</p>
               <p className="mt-1 text-sm text-cream-300">{l.body}</p>
+              {l.mediaId && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={`/media/${l.mediaId}`} alt="Photo on this ad" className="mt-3 h-40 rounded-2xl object-cover" />
+              )}
               <p className="mt-2 text-xs text-cream-500">
                 {l.userName} · {l.userEmail} {l.city ? `· ${l.city}` : ""} {l.priceText ? `· ${l.priceText}` : ""}
               </p>
@@ -110,6 +114,11 @@ export function AdsReview() {
 // ------------------------------------------------------------------ payments, fraud, payouts
 export function Payments() {
   const [tab, setTab] = useState<"payments" | "fraud" | "payouts">("fraud");
+  // The overview links straight to one of the tabs.
+  useEffect(() => {
+    const h = window.location.hash.slice(1);
+    if (h === "payments" || h === "payouts") setTab(h);
+  }, []);
   return (
     <div>
       <div className="mb-5">
@@ -357,6 +366,7 @@ function PayoutList() {
 export function CommunityAdmin() {
   const hosts = useLoad(() => M.getHosts(), []);
   const groups = useLoad(() => M.getCommunities(), []);
+  const shared = useLoad(() => M.getSharedProfiles(), []);
   const h = useAct(hosts.reload);
   const g = useAct(groups.reload);
   return (
@@ -372,7 +382,7 @@ export function CommunityAdmin() {
               <li key={c.id} className="flex flex-wrap items-center gap-3 py-3">
                 <span className="min-w-0 flex-1">
                   <span className="flex items-center gap-2 font-semibold text-cream-50">
-                    {c.name} {c.openReports > 0 && <Chip tone="bad">{c.openReports} open reports</Chip>}
+                    {c.name} {c.openReports > 0 && <Chip tone="bad">{c.openReports} open {c.openReports === 1 ? "report" : "reports"}</Chip>}
                     {c.status !== "active" && <Chip tone="bad">{c.status}</Chip>}
                   </span>
                   <span className="text-xs text-cream-500">
@@ -419,6 +429,26 @@ export function CommunityAdmin() {
                 >
                   {x.status === "suspended" ? "Restore" : "Suspend"}
                 </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Panel>
+      <Panel title="Couples and groups">
+        {!shared.data ? (
+          <Loading error={shared.error} onRetry={shared.reload} />
+        ) : !shared.data.length ? (
+          <Empty>No shared profiles yet.</Empty>
+        ) : (
+          <ul className="divide-y divide-white/[0.06]">
+            {shared.data.map((p) => (
+              <li key={p.id} className="py-3">
+                <span className="flex flex-wrap items-center gap-2 font-semibold text-cream-50">
+                  {p.name} <Chip>{p.kind}</Chip> {p.premium && <Chip tone="warn">Premium</Chip>}
+                </span>
+                <span className="text-xs text-cream-500">
+                  {p.members.join(", ") || "Nobody left"} {p.invited > 0 && `· ${p.invited} invited`} · created {timeAgo(p.createdAt).replace(/^[A-Z]/, (c) => c.toLowerCase())}
+                </span>
               </li>
             ))}
           </ul>

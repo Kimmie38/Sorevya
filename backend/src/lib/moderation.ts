@@ -1,5 +1,7 @@
+import type { FastifyRequest } from "fastify";
 import { config } from "../config.js";
 import { exec, one, type Db, pool } from "../db.js";
+import { track } from "./activity.js";
 import { notify } from "./notify.js";
 
 /**
@@ -180,8 +182,18 @@ export async function addStrike(userId: string, v: Verdict, db: Db = pool) {
   return { suspended: false };
 }
 
+/** Something was blocked: report it, add a strike, and record it for the admin charts (never the text itself). */
+export async function recordBlock(req: FastifyRequest, v: Verdict, ctx: Context, who: { userId: string; kind: string; id?: string | null; excerpt: string }) {
+  await fileAiReport(v, { ...who, id: who.id ?? null });
+  const { suspended } = await addStrike(who.userId, v);
+  track(req, "safety.ai_blocked", { where: ctx, reason: v.categories[0] ?? "other" });
+  if (suspended) track(req, "safety.auto_suspended");
+}
+export const trackFlag = (req: FastifyRequest, v: Verdict, ctx: Context) => track(req, "safety.ai_flagged", { where: ctx, reason: v.categories[0] ?? "other" });
+
 /** The usual handling: check, and if it's blocked or flagged, report it (and strike on block). Throws on block. */
 export async function guard(
+  req: FastifyRequest,
   text: string,
   ctx: Context,
   who: { userId: string; kind: string; id?: string | null },
@@ -189,24 +201,26 @@ export async function guard(
 ): Promise<Verdict> {
   const v = await moderateText(text, ctx);
   if (v.action === "allow") return v;
-  await fileAiReport(v, { userId: who.userId, kind: who.kind, id: who.id ?? null, excerpt: text });
   if (v.action === "block") {
-    await addStrike(who.userId, v);
+    await recordBlock(req, v, ctx, { ...who, excerpt: text });
     onBlock(v);
   }
+  await fileAiReport(v, { userId: who.userId, kind: who.kind, id: who.id ?? null, excerpt: text });
+  trackFlag(req, v, ctx);
   return v;
 }
 
 /** Two-step version for things that need their id in the report: check (throws on block), save, then report a flag. */
-export async function checkOrBlock(text: string, ctx: Context, userId: string, kind: string, onBlock: (v: Verdict) => never) {
+export async function checkOrBlock(req: FastifyRequest, text: string, ctx: Context, userId: string, kind: string, onBlock: (v: Verdict) => never) {
   const v = await moderateText(text, ctx);
   if (v.action === "block") {
-    await fileAiReport(v, { userId, kind, id: null, excerpt: text });
-    await addStrike(userId, v);
+    await recordBlock(req, v, ctx, { userId, kind, excerpt: text });
     onBlock(v);
   }
   return v;
 }
-export async function reportIfFlagged(v: Verdict, userId: string, kind: string, id: string, text: string) {
-  if (v.action === "flag") await fileAiReport(v, { userId, kind, id, excerpt: text });
+export async function reportIfFlagged(req: FastifyRequest, v: Verdict, ctx: Context, userId: string, kind: string, id: string, text: string) {
+  if (v.action !== "flag") return;
+  await fileAiReport(v, { userId, kind, id, excerpt: text });
+  trackFlag(req, v, ctx);
 }

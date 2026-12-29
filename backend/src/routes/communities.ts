@@ -88,7 +88,7 @@ export async function communityRoutes(app: FastifyInstance) {
     const owned = await one<{ n: number }>(`SELECT count(*)::int AS n FROM communities WHERE owner_id = $1 AND status = 'active'`, [me.id]);
     const limit = isPremium(me.plan) ? LIMITS.create.premium : LIMITS.create.free;
     if ((owned?.n ?? 0) >= limit) throw badRequest("create_limit", isPremium(me.plan) ? `You can run ${limit} communities.` : `Free members can run ${limit} community. Go Premium to run up to ${LIMITS.create.premium}.`);
-    await guard(`${b.name}\n${b.description}`, "community", { userId: me.id, kind: "community" }, contentBlocked);
+    await guard(req, `${b.name}\n${b.description}`, "community", { userId: me.id, kind: "community" }, contentBlocked);
     const c = await tx(async (db) => {
       const row = await one<{ id: string }>(
         `INSERT INTO communities (name, description, topic, privacy, country, city, owner_id) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
@@ -129,11 +129,12 @@ export async function communityRoutes(app: FastifyInstance) {
       }),
       req.body,
     );
-    await guard(`${b.name ?? ""}\n${b.description ?? ""}`, "community", { userId: me.id, kind: "community", id }, contentBlocked);
+    await guard(req, `${b.name ?? ""}\n${b.description ?? ""}`, "community", { userId: me.id, kind: "community", id }, contentBlocked);
     await exec(
       `UPDATE communities SET name = COALESCE($2, name), description = COALESCE($3, description), topic = COALESCE($4, topic), privacy = COALESCE($5, privacy) WHERE id = $1`,
       [id, b.name ?? null, b.description ?? null, b.topic ?? null, b.privacy ?? null],
     );
+    track(req, "communities.edited");
     return { ok: true };
   });
 
@@ -158,7 +159,7 @@ export async function communityRoutes(app: FastifyInstance) {
       [id, me.id, status],
     );
     if (status === "requested" && c.owner_id) await notify(c.owner_id, "community", `${me.displayName} asked to join ${c.name}`, me.id, id);
-    if (status === "member") track(req, "communities.joined");
+    track(req, status === "member" ? "communities.joined" : "communities.requested");
     return { status };
   });
 
@@ -166,6 +167,7 @@ export async function communityRoutes(app: FastifyInstance) {
   app.post("/api/communities/:id/leave", async (req) => {
     const me = requireMember(req);
     const id = uuid((req.params as { id: string }).id);
+    let closed = false;
     await tx(async (db) => {
       const m = await membership(id, me.id, db);
       if (!m || m.status === "banned") throw notFound();
@@ -176,13 +178,16 @@ export async function communityRoutes(app: FastifyInstance) {
         [id],
         db,
       );
-      if (!next) await exec(`UPDATE communities SET status = 'removed' WHERE id = $1`, [id], db);
-      else {
+      if (!next) {
+        await exec(`UPDATE communities SET status = 'removed' WHERE id = $1`, [id], db);
+        closed = true;
+      } else {
         await exec(`UPDATE community_members SET role = 'owner' WHERE community_id = $1 AND user_id = $2`, [id, next.user_id], db);
         await exec(`UPDATE communities SET owner_id = $2 WHERE id = $1`, [id, next.user_id], db);
       }
     });
     track(req, "communities.left");
+    if (closed) track(req, "communities.closed");
     return { ok: true };
   });
 
@@ -214,11 +219,15 @@ export async function communityRoutes(app: FastifyInstance) {
     const theirs = await membership(id, target);
     if (!theirs) throw notFound();
     if (theirs.role === "owner" || (theirs.role === "moderator" && mine.role !== "owner")) throw forbidden("forbidden", "You can't change that person's membership.");
-    if (action === "approve") await exec(`UPDATE community_members SET status = 'member', joined_at = now() WHERE community_id = $1 AND user_id = $2 AND status = 'requested'`, [id, target]);
-    if (action === "remove") await exec(`DELETE FROM community_members WHERE community_id = $1 AND user_id = $2`, [id, target]);
-    if (action === "ban") await exec(`UPDATE community_members SET status = 'banned', role = 'member' WHERE community_id = $1 AND user_id = $2`, [id, target]);
+    let changed = 0;
+    if (action === "approve") changed = await exec(`UPDATE community_members SET status = 'member', joined_at = now() WHERE community_id = $1 AND user_id = $2 AND status = 'requested'`, [id, target]);
+    if (action === "remove") changed = await exec(`DELETE FROM community_members WHERE community_id = $1 AND user_id = $2`, [id, target]);
+    if (action === "ban") changed = await exec(`UPDATE community_members SET status = 'banned', role = 'member' WHERE community_id = $1 AND user_id = $2`, [id, target]);
     if (action === "make_moderator") await exec(`UPDATE community_members SET role = 'moderator' WHERE community_id = $1 AND user_id = $2 AND status = 'member'`, [id, target]);
     if (action === "remove_moderator") await exec(`UPDATE community_members SET role = 'member' WHERE community_id = $1 AND user_id = $2`, [id, target]);
+    // A request that's let in counts as that person joining.
+    if (changed && action === "approve") track(req, "communities.joined", { approved: true }, target);
+    if (changed && (action === "remove" || action === "ban")) track(req, "communities.member_removed", { banned: action === "ban" }, target);
     if (action === "approve") {
       const c = await one<{ name: string }>(`SELECT name FROM communities WHERE id = $1`, [id]);
       await notify(target, "community", `You're in! Welcome to ${c?.name ?? "the community"}`, me.id, id);
@@ -247,13 +256,13 @@ export async function communityRoutes(app: FastifyInstance) {
     const id = uuid((req.params as { id: string }).id);
     const { body } = parse(z.object({ body: z.string().trim().min(1).max(2000) }), req.body);
     await requireMemberOf(id, me.id);
-    const v = await checkOrBlock(body, "group", me.id, "community_message", contentBlocked);
+    const v = await checkOrBlock(req, body, "group", me.id, "community_message", contentBlocked);
     const message = await one<{ id: string }>(
       `WITH m AS (INSERT INTO community_messages (community_id, sender_id, body) VALUES ($1, $2, $3) RETURNING *)
        SELECT ${MSG_COLS} FROM m LEFT JOIN users u ON u.id = m.sender_id`,
       [id, me.id, body],
     );
-    await reportIfFlagged(v, me.id, "community_message", message!.id, body);
+    await reportIfFlagged(req, v, "group", me.id, "community_message", message!.id, body);
     await exec(`UPDATE community_members SET last_read_at = now() WHERE community_id = $1 AND user_id = $2`, [id, me.id]);
     await broadcast(id, { type: "community_message", communityId: id, message });
     track(req, "communities.message");
@@ -280,6 +289,7 @@ export async function communityRoutes(app: FastifyInstance) {
     );
     if (!n) throw notFound();
     await broadcast(id, { type: "community_deleted", communityId: id, messageId: mid });
+    track(req, "communities.message_removed");
     return { ok: true };
   });
 }

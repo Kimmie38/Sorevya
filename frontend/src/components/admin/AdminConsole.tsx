@@ -2,11 +2,11 @@
 
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { DEMO, timeAgo } from "@/lib/api/client";
+import { timeAgo } from "@/lib/api/client";
 import * as A from "@/lib/admin/api";
-import { REPORT_REASONS } from "@/lib/admin/events";
+import { REPORT_REASONS, reportKind, staffAction } from "@/lib/admin/events";
 import { adminPath, type SectionId } from "@/lib/admin/sections";
-import { AlertTriangle, BadgeCheck, Ban, Check, Flag, Globe, IdCard, RefreshCw, Users, X } from "../icons";
+import { AlertTriangle, BadgeCheck, Ban, Check, Flag, Globe, IdCard, ImageLock, RefreshCw, Users, X } from "../icons";
 import { Modal } from "../ui/Modal";
 import { useToast } from "../ui/Toast";
 import { ActivityFeed } from "./ActivityFeed";
@@ -29,9 +29,9 @@ const CHECK_REASONS: Record<string, string> = {
 export function AdminSection({ id }: { id: SectionId }) {
   const { isAdmin, analytics, days, setDays, view, setView } = useAdmin();
   const router = useRouter();
-  const go = (section: SectionId, v?: View) => {
+  const go = (section: SectionId, v?: View, tab?: string) => {
     if (v) setView(v);
-    router.push(adminPath(section));
+    router.push(adminPath(section) + (tab ? `#${tab}` : ""));
   };
   switch (id) {
     case "overview":
@@ -50,6 +50,8 @@ export function AdminSection({ id }: { id: SectionId }) {
       return <Countries />;
     case "staff-log":
       return <StaffLog />;
+    case "photos":
+      return <PhotoChecks />;
     case "ads":
       return <AdsReview />;
     case "payments":
@@ -57,6 +59,69 @@ export function AdminSection({ id }: { id: SectionId }) {
     case "community":
       return <CommunityAdmin />;
   }
+}
+
+// ------------------------------------------------------------------ photos held back until someone has looked
+const PHOTO_KINDS: Record<A.PhotoCheck["kind"], string> = { listing: "Photo on an ad", private: "Private photo", profile: "Profile photo", moment: "Moment", group: "Community photo" };
+
+function PhotoChecks() {
+  const toast = useToast();
+  const { data, error, reload } = useLoad(A.getPhotoChecks);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [shown, setShown] = useState<Set<string>>(new Set());
+
+  const decide = async (id: string, decision: "approve" | "reject") => {
+    setBusy(id);
+    try {
+      await A.decidePhoto(id, decision);
+      toast({ tone: "success", title: decision === "approve" ? "Photo approved" : "Photo turned down and deleted" });
+      reload();
+    } catch (e) {
+      toast({ tone: "error", title: e instanceof Error ? e.message : "Failed" });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  return (
+    <div>
+      <p className="mb-4 text-sm text-cream-500">Nobody else can see these until you approve them. Turn down nudity, sexual images, anyone who looks under 18, and phone numbers or prices for sex on ads.</p>
+      {!data ? (
+        <Loading error={error} onRetry={reload} />
+      ) : !data.length ? (
+        <Empty>No photos waiting.</Empty>
+      ) : (
+        <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {data.map((p) => (
+            <li key={p.id} className="flex flex-col rounded-3xl border border-white/[0.07] bg-plum-900/70 p-4">
+              {p.kind === "private" && !shown.has(p.id) ? (
+                <button type="button" onClick={() => setShown((s) => new Set(s).add(p.id))} className="flex h-56 flex-col items-center justify-center gap-2 rounded-2xl bg-plum-950/60 text-sm font-semibold text-cream-300 hover:text-cream-50">
+                  <ImageLock size={28} /> Show private photo
+                </button>
+              ) : (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={`/media/${p.id}`} alt={`${PHOTO_KINDS[p.kind]} from ${p.ownerName}`} className="h-56 w-full rounded-2xl bg-plum-950/60 object-contain" />
+              )}
+              <p className="mt-3 flex items-baseline justify-between gap-2 text-sm font-semibold text-cream-50">
+                {PHOTO_KINDS[p.kind]} <span className="shrink-0 text-xs font-normal text-cream-500">{timeAgo(p.createdAt)}</span>
+              </p>
+              <p className="truncate text-xs text-cream-500">
+                {p.ownerName} · {p.ownerEmail}
+              </p>
+              <div className="mt-4 flex gap-2">
+                <button type="button" disabled={!!busy} onClick={() => decide(p.id, "approve")} className="bg-gradient-gold flex h-9 items-center gap-1.5 rounded-full px-4 text-xs font-bold text-plum-950 disabled:opacity-60">
+                  <Check size={14} /> Approve
+                </button>
+                <button type="button" disabled={!!busy} onClick={() => decide(p.id, "reject")} className="flex h-9 items-center gap-1.5 rounded-full bg-heart-500/15 px-4 text-xs font-bold text-heart-400 disabled:opacity-60">
+                  <X size={14} /> Turn down
+                </button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
 }
 
 // ------------------------------------------------------------------ reports
@@ -110,7 +175,7 @@ function Reports({ isAdmin }: { isAdmin: boolean }) {
                   </span>
                 )}
                 <span className="rounded-full bg-white/[0.06] px-2.5 py-0.5 text-[11px] font-semibold text-cream-200">{REPORT_REASONS[r.reason] ?? r.reason}</span>
-                <span className="rounded-full bg-white/[0.06] px-2.5 py-0.5 text-[11px] capitalize text-cream-300">{r.kind}</span>
+                <span className="rounded-full bg-white/[0.06] px-2.5 py-0.5 text-[11px] text-cream-300">{reportKind(r.kind)}</span>
                 <span className="ml-auto text-xs text-cream-500">{timeAgo(r.createdAt)}</span>
               </div>
               <p className="mt-3 text-sm text-cream-100">
@@ -127,8 +192,8 @@ function Reports({ isAdmin }: { isAdmin: boolean }) {
                 {r.reportsAgainstUser > 1 && <span className="ml-2 rounded-full bg-gold-300/15 px-2 py-0.5 text-[11px] font-semibold text-gold-200">{r.reportsAgainstUser} reports total</span>}
               </p>
               {r.details && <p className="mt-2 text-sm text-cream-300">“{r.details}”</p>}
-              {r.excerpt && <p className="mt-2 rounded-2xl bg-plum-950/60 px-3.5 py-2.5 text-sm text-cream-200">Reported {r.kind}: {r.excerpt}</p>}
-              {r.mediaId && !DEMO && (
+              {r.excerpt && <p className="mt-2 rounded-2xl bg-plum-950/60 px-3.5 py-2.5 text-sm text-cream-200">Reported {reportKind(r.kind).toLowerCase()}: {r.excerpt}</p>}
+              {r.mediaId && (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={`/media/${r.mediaId}`} alt="Reported content" className="mt-3 h-40 rounded-2xl object-cover" />
               )}
@@ -289,12 +354,8 @@ function AgeChecks() {
                 const src = A.ageCheckImage(open.id, n);
                 return (
                   <div key={n} className={`relative overflow-hidden rounded-2xl bg-plum-950 ${n === 0 ? "col-span-2 aspect-[1.58]" : "aspect-[3/4]"}`}>
-                    {src ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img src={src} alt={n === 0 ? "ID document" : `Live frame ${n}`} className="absolute inset-0 h-full w-full object-cover" />
-                    ) : (
-                      <span className="absolute inset-0 flex items-center justify-center text-xs text-cream-500">{n === 0 ? "ID photo" : `Live frame ${n}`}</span>
-                    )}
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={src} alt={n === 0 ? "ID document" : `Live frame ${n}`} className="absolute inset-0 h-full w-full object-cover" />
                   </div>
                 );
               })}
@@ -386,6 +447,9 @@ function Members({ isAdmin }: { isAdmin: boolean }) {
                   {u.ageVerified && <BadgeCheck size={15} className="text-gold-300" aria-label="Age verified" />}
                   {u.role !== "member" && <span className="rounded-full bg-royal-500/25 px-2 py-0.5 text-[10px] font-bold uppercase text-royal-200">{u.role}</span>}
                   {u.status !== "active" && <span className="rounded-full bg-heart-500/20 px-2 py-0.5 text-[10px] font-bold uppercase text-heart-400">{u.status}</span>}
+                  {u.plan !== "free" && <span className="rounded-full bg-gold-300/15 px-2 py-0.5 text-[10px] font-bold uppercase text-gold-200">Premium</span>}
+                  {(u.accountType === "couple" || u.accountType === "group") && <span className="rounded-full bg-white/[0.08] px-2 py-0.5 text-[10px] font-bold uppercase text-cream-200">{u.accountType}</span>}
+                  {u.isHost && <span className="rounded-full bg-white/[0.08] px-2 py-0.5 text-[10px] font-bold uppercase text-cream-200">Chat host</span>}
                   {u.reports > 0 && (
                     <span className="flex items-center gap-1 rounded-full bg-gold-300/15 px-2 py-0.5 text-[10px] font-semibold text-gold-200">
                       <Flag size={10} /> {u.reports}
@@ -597,7 +661,10 @@ function StaffLog() {
         {data.map((e) => (
           <li key={e.id} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 py-3 text-sm">
             <span className="font-semibold text-cream-50">{e.adminName ?? "Staff"}</span>
-            <span className="rounded-full bg-white/[0.06] px-2 py-0.5 font-mono text-[11px] text-gold-200">{e.action}</span>
+            <span className="text-cream-200">
+              {staffAction(e.action)}
+              {e.targetName && <span className="text-gold-200"> · {e.targetName}</span>}
+            </span>
             {typeof e.detail.note === "string" && e.detail.note && <span className="text-cream-300">“{e.detail.note}”</span>}
             <span className="ml-auto text-xs text-cream-500">{timeAgo(e.createdAt)}</span>
           </li>

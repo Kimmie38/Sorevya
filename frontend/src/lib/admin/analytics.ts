@@ -1,8 +1,7 @@
 /**
- * Analytics + activity API (backend: /api/admin/analytics, /audience, /activity). Demo mode returns made-up numbers.
+ * Analytics + activity API (backend: /api/admin/analytics, /audience, /activity). Everything here comes from the live database.
  */
-import { api, DEMO } from "../api/client";
-import { demoActivity, demoAnalytics, demoAudience } from "./demo";
+import { api } from "../api/client";
 import type { Area } from "./events";
 
 export const RANGES = [
@@ -24,19 +23,50 @@ export type Analytics = {
   series: Record<string, number[]>;
   /** dow: 1 = Monday … 7 = Sunday, UK time */
   hours: { dow: number; hour: number; n: number }[];
-  funnel: { joined: number; email: number; age: number; liked: number; matched: number; messaged: number };
+  funnel: { joined: number; email: number; age: number; setup: number; liked: number; matched: number; messaged: number };
   joinedByCountry: Count[];
   blockedByCountry: Count[];
+  /** What Sorevya AI blocked or flagged */
+  ai: { where: Count[]; reasons: Count[] };
   reports: { open: number; urgentOpen: number; medianHours: number | null; reasons: Count[]; outcomes: Count[] };
 };
 export type Audience = {
-  totals: { members: number; premium: number; emailVerified: number; ageVerified: number; withPhoto: number; suspended: number; banned: number };
+  totals: { members: number; premium: number; emailVerified: number; ageVerified: number; setupDone: number; pushOn: number; withPhoto: number; suspended: number; banned: number };
   ages: Count[];
   cities: Count[];
   interests: Count[];
   lookingFor: Count[];
+  countries: Count[];
+  accountTypes: Count[];
   /** kept[0] = the week they joined, kept[1] = a week later… The last one is the current, unfinished week. */
   cohorts: { week: string; size: number; kept: number[] }[];
+};
+/** Ads, communities, chat hosts, couples and groups. */
+export type CommunityStats = {
+  /** live, waiting and sponsored are right now; the rest are ads posted in the period */
+  ads: { live: number; waiting: number; sponsored: number; posted: number; answered: number; refused: number; categories: Count[]; types: Count[] };
+  communities: { active: number; private: number; people: number; topics: Count[]; busiest: Count[] };
+  hosts: { active: number; paused: number; suspended: number; chats: { sent: number; answered: number; refunded: number; waiting: number } };
+  shared: { couples: number; groups: number; people: number; pending: number };
+};
+/** Money is in pence. */
+export type MoneyStats = {
+  range: Analytics["range"];
+  buckets: string[];
+  revenue: { now: number; before: number | null };
+  orders: { now: number; before: number | null };
+  buyers: number;
+  refunded: number;
+  disputed: number;
+  series: { premium: number[]; credits: number[]; sponsored: number[] };
+  products: { key: string; n: number; pence: number }[];
+  countries: Count[];
+  checkouts: Count[];
+  premium: { single: number; shared: number };
+  /** In credits. `held` is what members have left to spend right now. */
+  credits: { bought: number; spent: number; refunded: number; held: number };
+  /** `owed` is everything hosts have earned and not been paid yet. */
+  hosts: { earned: number; commission: number; owed: number; paidOut: number; payoutsWaiting: number };
 };
 export type ActivityEvent = {
   id: number;
@@ -50,20 +80,23 @@ export type ActivityEvent = {
 };
 export type ActivityPage = { events: ActivityEvent[]; nextBefore: number | null };
 
-const wait = (ms = 350) => new Promise((r) => setTimeout(r, ms));
-
 export async function getAnalytics(days: Days): Promise<Analytics> {
-  if (DEMO) return wait().then(() => demoAnalytics(days));
   return api<Analytics>("/api/admin/analytics", { query: { days } });
 }
 
 export async function getAudience(): Promise<Audience> {
-  if (DEMO) return wait().then(demoAudience);
   return api<Audience>("/api/admin/audience");
 }
 
+export async function getCommunityStats(days: Days): Promise<CommunityStats> {
+  return api<CommunityStats>("/api/admin/analytics/community", { query: { days } });
+}
+
+export async function getMoney(days: Days): Promise<MoneyStats> {
+  return api<MoneyStats>("/api/admin/analytics/money", { query: { days } });
+}
+
 export async function getActivity(q: { area?: Area; userId?: string; before?: number; after?: number } = {}): Promise<ActivityPage> {
-  if (DEMO) return wait().then(() => demoActivity(q));
   return api<ActivityPage>("/api/admin/activity", { query: q });
 }
 

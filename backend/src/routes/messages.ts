@@ -3,7 +3,7 @@ import { z } from "zod";
 import { exec, many, one, tx, type Db, pool } from "../db.js";
 import { track } from "../lib/activity.js";
 import { contentBlocked, forbidden, limitReached, notFound, parse, uuid } from "../lib/http.js";
-import { addStrike, fileAiReport, moderateText } from "../lib/moderation.js";
+import { fileAiReport, moderateText, recordBlock, trackFlag } from "../lib/moderation.js";
 import { creditBalance, settleOnReply, spentToday } from "../lib/payments.js";
 import { MEMBER_COLS, MEMBER_FROM, type MemberCard } from "../lib/members.js";
 import { notify } from "../lib/notify.js";
@@ -99,14 +99,13 @@ export async function messageRoutes(app: FastifyInstance) {
     const paidChat = c.source === "host";
     const verdict = await moderateText(body, paidChat ? "paid_chat" : "message");
     if (verdict.action === "block") {
-      await fileAiReport(verdict, { userId: me.id, kind: "message", id: null, excerpt: body });
-      await addStrike(me.id, verdict);
-      track(req, "safety.ai_blocked", { where: paidChat ? "paid_chat" : "message" });
+      await recordBlock(req, verdict, paidChat ? "paid_chat" : "message", { userId: me.id, kind: "message", excerpt: body });
       contentBlocked(verdict);
     }
 
     // Paid chats: the member who opened the chat pays the host per message; the host's replies are free.
     const payer = paidChat && c.startedBy === me.id;
+    let answered = 0;
     const message = await tx(async (db) => {
       let credits = 0;
       if (payer) {
@@ -122,9 +121,14 @@ export async function messageRoutes(app: FastifyInstance) {
           spentToday(me.id, db),
           one<{ cap: number }>(`SELECT spend_cap_credits AS cap FROM users WHERE id = $1`, [me.id], db),
         ]);
-        if (balance < host.price) throw limitReached("no_credits", `This message costs ${host.price} credits. Top up to send it.`, { price: host.price, balance });
-        if (spent + host.price > (cap?.cap ?? 0))
+        if (balance < host.price) {
+          track(req, "payments.no_credits");
+          throw limitReached("no_credits", `This message costs ${host.price} credits. Top up to send it.`, { price: host.price, balance });
+        }
+        if (spent + host.price > (cap?.cap ?? 0)) {
+          track(req, "payments.spend_cap");
           throw limitReached("spend_cap", "You've reached your daily limit for paid chats. You can change it in your wallet.", { cap: cap?.cap ?? 0, spent });
+        }
         credits = host.price;
       }
       const m = await one<{ id: string }>(
@@ -134,17 +138,18 @@ export async function messageRoutes(app: FastifyInstance) {
         db,
       );
       if (credits) await exec(`INSERT INTO credit_ledger (user_id, delta, reason, ref_id) VALUES ($1, $2, 'chat_hold', $3)`, [me.id, -credits, m!.id], db);
-      if (paidChat && !payer) await settleOnReply(db, id, me.id);
+      if (paidChat && !payer) answered = await settleOnReply(db, id, me.id);
       return m!;
     });
     if (verdict.action === "flag") {
       await fileAiReport(verdict, { userId: me.id, kind: "message", id: message.id, excerpt: body });
-      track(req, "safety.ai_flagged", { where: "message" });
+      trackFlag(req, verdict, paidChat ? "paid_chat" : "message");
     }
     emit(other, { type: "message", matchId: id, message });
     emit(me.id, { type: "message", matchId: id, message });
     track(req, "messages.sent");
     if (payer) track(req, "hosts.paid_message");
+    if (answered) track(req, "hosts.replied", { messages: answered });
     if (!isConnected(other)) await notify(other, "message", `New message from ${me.displayName}`, me.id, id);
     return reply.status(201).send({ message });
   });

@@ -1,11 +1,11 @@
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { exec, many, one, tx } from "../db.js";
 import { track } from "../lib/activity.js";
 import { badRequest, contentBlocked, forbidden, notFound, parse, uuid } from "../lib/http.js";
 import { isPremium } from "../lib/limits.js";
 import { deleteFile } from "../lib/media.js";
-import { addStrike, fileAiReport, guard, moderateText } from "../lib/moderation.js";
+import { fileAiReport, guard, moderateText, recordBlock, trackFlag } from "../lib/moderation.js";
 import { notify } from "../lib/notify.js";
 import { emit } from "../lib/realtime.js";
 import { requireMember } from "../plugins/auth.js";
@@ -42,11 +42,10 @@ const fields = z.object({
   priceText: z.string().trim().max(40).nullable().optional(),
 });
 
-async function checkAd(text: string, userId: string) {
+async function checkAd(req: FastifyRequest, text: string, userId: string) {
   const v = await moderateText(text, "listing");
   if (v.action === "block") {
-    await fileAiReport(v, { userId, kind: "listing", id: null, excerpt: text });
-    await addStrike(userId, v);
+    await recordBlock(req, v, "listing", { userId, kind: "listing", excerpt: text });
     contentBlocked(v);
   }
   return v;
@@ -112,7 +111,7 @@ export async function boardRoutes(app: FastifyInstance) {
     const live = await one<{ n: number }>(`SELECT count(*)::int AS n FROM listings WHERE author_id = $1 AND status IN ('live', 'review') AND expires_at > now()`, [me.id]);
     const limit = isPremium(me.plan) ? LIVE_LIMIT.premium : LIVE_LIMIT.free;
     if ((live?.n ?? 0) >= limit) throw badRequest("ad_limit", isPremium(me.plan) ? `You can have ${limit} ads at once.` : `Free members can have ${limit} ads at once. Go Premium for up to ${LIVE_LIMIT.premium}.`);
-    const v = await checkAd(`${b.title}\n${b.body}\n${b.priceText ?? ""}`, me.id);
+    const v = await checkAd(req, `${b.title}\n${b.body}\n${b.priceText ?? ""}`, me.id);
     const listing = await one<{ id: string; status: string }>(
       `INSERT INTO listings (author_id, area, mode, category, title, body, city, country, price_text, status, moderation)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id, status`,
@@ -120,7 +119,7 @@ export async function boardRoutes(app: FastifyInstance) {
     );
     if (v.action === "flag") {
       await fileAiReport(v, { userId: me.id, kind: "listing", id: listing!.id, excerpt: `${b.title}: ${b.body}` });
-      track(req, "safety.ai_flagged", { where: "listing" });
+      trackFlag(req, v, "listing");
     }
     track(req, "board.posted", { area: b.area, mode: b.mode });
     return reply.status(201).send({
@@ -141,7 +140,7 @@ export async function boardRoutes(app: FastifyInstance) {
     if (!cur) throw notFound();
     const area = b.area ?? cur.area;
     if (b.category && !(CATEGORIES[area] as readonly string[]).includes(b.category)) throw badRequest("category", "Choose a category from the list.");
-    const v = await checkAd(`${b.title ?? cur.title}\n${b.body ?? cur.body}\n${b.priceText ?? cur.price_text ?? ""}`, me.id);
+    const v = await checkAd(req, `${b.title ?? cur.title}\n${b.body ?? cur.body}\n${b.priceText ?? cur.price_text ?? ""}`, me.id);
     const status = v.action === "flag" || cur.status === "review" ? "review" : "live";
     await exec(
       `UPDATE listings SET area = $3, mode = COALESCE($4, mode), category = COALESCE($5, category), title = COALESCE($6, title),
@@ -150,7 +149,11 @@ export async function boardRoutes(app: FastifyInstance) {
        WHERE id = $1 AND author_id = $2`,
       [id, me.id, area, b.mode ?? null, b.category ?? null, b.title ?? null, b.body ?? null, b.city !== undefined, b.city ?? null, b.priceText !== undefined, b.priceText ?? null, status],
     );
-    if (v.action === "flag") await fileAiReport(v, { userId: me.id, kind: "listing", id, excerpt: `${b.title ?? cur.title}: ${b.body ?? cur.body}` });
+    if (v.action === "flag") {
+      await fileAiReport(v, { userId: me.id, kind: "listing", id, excerpt: `${b.title ?? cur.title}: ${b.body ?? cur.body}` });
+      trackFlag(req, v, "listing");
+    }
+    track(req, "board.edited");
     return { status };
   });
 
@@ -192,7 +195,7 @@ export async function boardRoutes(app: FastifyInstance) {
     if (!l) throw notFound("This ad isn't available");
     if (l.author_id === me.id) throw badRequest("own_ad", "That's your own ad.");
     if (!(await sameCountry(me.id, l.author_id))) throw forbidden("other_country", COUNTRY_MESSAGE);
-    await guard(body, "message", { userId: me.id, kind: "message" }, contentBlocked);
+    await guard(req, body, "message", { userId: me.id, kind: "message" }, contentBlocked);
     const out = await tx(async (db) => {
       const mt = await one<{ id: string }>(
         `INSERT INTO matches (user_a, user_b, source, started_by, listing_id)

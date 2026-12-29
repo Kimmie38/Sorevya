@@ -8,6 +8,7 @@ Node.js 22 + TypeScript (Fastify), PostgreSQL 16, Docker. It serves the Next.js 
 cd backend
 cp .env.example .env                              # defaults work for local dev
 docker compose -f docker-compose.dev.yml up -d    # Postgres on localhost:5432
+# no Docker? with PostgreSQL installed, use  npm run db:start  and port 5433 in DATABASE_URL
 npm install
 npm run migrate                                   # creates the tables
 npm run seed -- --demo                            # optional: admin (from .env) + 12 fictional members
@@ -17,7 +18,8 @@ npm run dev                                       # http://localhost:4000/api/he
 - **Email codes** are printed in this terminal while `MAIL_DRIVER=console`.
 - **Age checks** pass straight away while `AGE_PROVIDER=dev` (the server refuses to start like that in production).
 - **Demo members** all use the password `DemoPass123!`.
-- `npm test` runs the unit tests (passwords, age, country rules, AI fallback, photo processing). `npm run typecheck` checks types.
+- **A full set of dummy data** (240 members and a year of activity, for the site and the admin charts): `npm run demo:add`. `npm run demo:clear` removes all of it and keeps real accounts. Both only work on a database on your own computer.
+- `npm test` runs the unit tests (passwords, age, country rules, AI fallback, photo processing). `npm run typecheck` checks types. Set `TEST_DATABASE_URL` to a migrated, throwaway database to also run the money and admin tests (`*.db.test.ts`).
 - Commit the `package-lock.json` that `npm install` creates. The Docker build uses it.
 
 ## Deploy (UK VPS)
@@ -186,7 +188,7 @@ Staff accounts are separate from member accounts: they're refused by the member 
 | `GET /api/admin/reports?status=open` | |
 | `POST /api/admin/reports/:id/resolve` | `{action: dismiss\|warn\|remove_content\|suspend\|ban, note}` |
 | `GET /api/admin/users?q&status` · `POST /api/admin/users/:id/status` · `/role` | |
-| `GET /api/admin/media/review` · `POST /api/admin/media/:id` `{decision}` | |
+| `GET /api/admin/media/review` · `POST /api/admin/media/:id` `{decision: approve\|reject}` | photos held back until someone has looked (private photos and ad photos) |
 | `GET /api/admin/age-checks` · `GET /api/admin/age-checks/:id/image/:n` · `POST /api/admin/age-checks/:id` `{decision: approve\|reject, note}` | age-check review queue (every image view is audited) |
 | `GET /api/admin/audit` | What staff did |
 | `GET /api/admin/listings?status=review` · `POST /api/admin/listings/:id` `{action: approve\|reject\|remove, note}` | ads queue |
@@ -195,10 +197,13 @@ Staff accounts are separate from member accounts: they're refused by the member 
 | `GET /api/admin/payouts?status=review` · `POST /api/admin/payouts/:id` `{action: approve\|reject}` | host payouts (admin) |
 | `GET /api/admin/hosts` · `POST /api/admin/hosts/:id` · `GET /api/admin/communities` · `POST /api/admin/communities/:id` | |
 | `GET /api/admin/analytics?days=7\|30\|90\|365` | Totals and chart series (moderator or admin) |
+| `GET /api/admin/analytics/community?days=` | Ads, communities, chat hosts, couples and groups (moderator or admin) |
+| `GET /api/admin/analytics/money?days=` | Revenue by product, Premium, credits, host earnings and payouts, in pence (admin only) |
+| `GET /api/admin/shared-profiles` | Couple and group profiles |
 | `GET /api/admin/audience` | Who the members are, and weekly retention (moderator or admin) |
 | `GET /api/admin/activity?area&kind&userId&before&after` | Everything that happened, newest first (admin only). Opening one member's history is written to the audit log. |
 
-**Activity tracking.** Routes call `track(req, "area.what_happened")` and it is saved to `activity_events` once the request has finished. Message text, photos, IP addresses and who someone liked or messaged are never stored, and deleting an account removes the member from its events. Events are kept for `ACTIVITY_DAYS` (default 740). To track something new, add its kind to `KINDS` in `src/lib/activity.ts`, call `track()` in the route, and add its wording to `frontend/src/lib/admin/events.ts`.
+**Activity tracking.** Routes call `track(req, "area.what_happened")` and it is saved to `activity_events` once the request has finished. Message text, photos, IP addresses and who someone liked or messaged are never stored, and deleting an account removes the member from its events. Events are kept for `ACTIVITY_DAYS` (default 740). To track something new, add its kind to `KINDS` in `src/lib/activity.ts`, call `track()` in the route, and add its wording to `frontend/src/lib/admin/events.ts`. Payments are recorded when Stripe's webhook confirms them, against the member who paid. If staff, Stripe or a community's owner did it rather than the member, pass that member's id to `track()` and add the kind to `NOT_BY_MEMBER`.
 
 ## Not wired yet (next steps)
 

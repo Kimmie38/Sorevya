@@ -86,7 +86,7 @@ export async function momentRoutes(app: FastifyInstance) {
     );
     const audience =
       f.audience ?? (await one<{ a: "everyone" | "matches" }>(`SELECT moments_audience AS a FROM privacy WHERE user_id = $1`, [me.id]))?.a ?? "everyone";
-    if (f.caption) await guard(f.caption, "caption", { userId: me.id, kind: "moment" }, contentBlocked);
+    if (f.caption) await guard(req, f.caption, "caption", { userId: me.id, kind: "moment" }, contentBlocked);
     const media = await saveImage(me.id, "moment", file);
     const row = await one<{ id: string }>(`INSERT INTO moments (author_id, media_id, caption, audience) VALUES ($1, $2, $3, $4) RETURNING id`, [
       me.id,
@@ -103,7 +103,7 @@ export async function momentRoutes(app: FastifyInstance) {
     const me = requireMember(req);
     const id = uuid((req.params as { id: string }).id);
     const b = parse(z.object({ audience: z.enum(["everyone", "matches"]).optional(), caption: z.string().trim().max(280).optional() }), req.body);
-    if (b.caption) await guard(b.caption, "caption", { userId: me.id, kind: "moment", id }, contentBlocked);
+    if (b.caption) await guard(req, b.caption, "caption", { userId: me.id, kind: "moment", id }, contentBlocked);
     const n = await exec(
       `UPDATE moments SET audience = COALESCE($3, audience), caption = COALESCE($4, caption) WHERE id = $1 AND author_id = $2 AND deleted_at IS NULL`,
       [id, me.id, b.audience ?? null, b.caption ?? null],
@@ -164,7 +164,7 @@ export async function momentRoutes(app: FastifyInstance) {
     const id = uuid((req.params as { id: string }).id);
     const { body } = parse(z.object({ body: z.string().trim().min(1).max(300) }), req.body);
     const m = await visibleMoment(me.id, id);
-    await guard(body, "comment", { userId: me.id, kind: "comment" }, contentBlocked);
+    await guard(req, body, "comment", { userId: me.id, kind: "comment" }, contentBlocked);
     const comment = await one(
       `WITH c AS (INSERT INTO moment_comments (moment_id, author_id, body) VALUES ($1, $2, $3) RETURNING *)
        SELECT ${COMMENT_COLS} FROM c JOIN users u ON u.id = c.author_id`,

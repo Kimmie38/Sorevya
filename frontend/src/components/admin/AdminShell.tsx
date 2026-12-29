@@ -6,11 +6,10 @@ import { usePathname, useRouter } from "next/navigation";
 import { createContext, useContext, useEffect, useState, type ComponentType, type ReactNode, type SVGProps } from "react";
 import { getAnalytics, type Days } from "@/lib/admin/analytics";
 import { adminPath, adminsOnly, SECTIONS, type SectionId } from "@/lib/admin/sections";
-import { DEMO } from "@/lib/api/client";
 import { logout, refreshSession } from "@/lib/auth/api";
 import { isStaff } from "@/lib/auth/session";
 import { useSession } from "@/lib/auth/useSession";
-import { BarChart, Coins, Flag, Flame, Globe, Home, IdCard, Lock, LogOut, Megaphone, MessageCircle, Users } from "../icons";
+import { BarChart, Camera, Coins, Flag, Flame, Globe, Home, IdCard, Lock, LogOut, Megaphone, MessageCircle, Users } from "../icons";
 import type { AnalyticsData, View } from "./Analytics";
 import { useLoad } from "./ui";
 
@@ -23,6 +22,7 @@ const ICONS: Record<SectionId, ComponentType<SVGProps<SVGSVGElement> & { size?: 
   members: Users,
   countries: Globe,
   "staff-log": Lock,
+  photos: Camera,
   ads: Megaphone,
   payments: Coins,
   community: MessageCircle,
@@ -52,10 +52,10 @@ export function AdminShell({ children }: { children: ReactNode }) {
   const session = useSession();
   const router = useRouter();
   const pathname = usePathname() ?? "/admin";
-  const [checked, setChecked] = useState(DEMO);
+  const [checked, setChecked] = useState(false);
 
   useEffect(() => {
-    if (!DEMO) refreshSession().finally(() => setChecked(true));
+    refreshSession().finally(() => setChecked(true));
   }, [pathname]);
 
   const section = SECTIONS.find((s) => adminPath(s.id) === pathname)?.id;
@@ -150,7 +150,6 @@ function Frame({ name, email, isAdmin, current, children }: { name: string; emai
       <main id="main" className="mx-auto max-w-6xl px-4 pb-16 pt-6 sm:px-6 lg:px-8 lg:pt-8">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h1 className="font-display text-2xl font-semibold text-cream-50 sm:text-3xl">{title}</h1>
-          {DEMO && <span className="rounded-full border border-royal-300/40 bg-royal-500/15 px-3 py-1 text-xs font-semibold text-royal-200">Demo data</span>}
         </div>
         <AdminContext value={{ isAdmin, analytics, days, setDays, view, setView }}>
           <div key={current} className="mt-6 animate-fade-up">

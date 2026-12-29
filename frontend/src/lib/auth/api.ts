@@ -103,10 +103,7 @@ export async function login(input: { email: string; password: string; remember: 
         plan: "free",
         credits: 40,
       };
-  // Demo staff accounts, so the admin area can be shown: admin@anything and moderator@anything
-  const demoRole = /^(admin|moderator)@/i.exec(input.email)?.[1].toLowerCase() as Session["role"];
-  session.role = demoRole ?? "member";
-  if (demoRole) session.displayName = demoRole === "admin" ? "Demo Admin" : "Demo Moderator";
+  session.role = "member"; // staff only exist in the real database
   writeSession(session, input.remember);
   return session;
 }

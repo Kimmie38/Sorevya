@@ -309,7 +309,7 @@ function LoginPane({ onSwitch }: { onSwitch: () => void }) {
       </Item>
       <Item i={5}>
         <SwitchLine question="Don't have an account?" action="Sign up" onClick={onSwitch} />
-        {DEMO_MODE && <p className="mt-3 text-center text-[11px] text-cream-500">Demo: any email works, admin@… opens the admin area · password &quot;wrong&quot; shows errors</p>}
+        {DEMO_MODE && <p className="mt-3 text-center text-[11px] text-cream-500">Demo: any email works · password &quot;wrong&quot; shows errors</p>}
       </Item>
     </form>
   );

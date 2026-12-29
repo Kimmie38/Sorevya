@@ -81,7 +81,7 @@ export async function meRoutes(app: FastifyInstance) {
     );
     if (b.ageMin && b.ageMax && b.ageMin > b.ageMax) throw badRequest("age_range", "The youngest age can't be above the oldest.");
     for (const text of [b.bio, ...(b.prompts ?? []).map((p) => `${p.q} ${p.a}`), b.displayName].filter(Boolean) as string[])
-      await guard(text, "profile", { userId: u.id, kind: "profile", id: u.id }, contentBlocked);
+      await guard(req, text, "profile", { userId: u.id, kind: "profile", id: u.id }, contentBlocked);
     const round = (n: number) => Math.round(n * 100) / 100;
     await tx(async (db) => {
       if (b.displayName) await exec(`UPDATE users SET display_name = $2 WHERE id = $1`, [u.id, b.displayName], db);
@@ -249,6 +249,7 @@ export async function meRoutes(app: FastifyInstance) {
       if (spentRecently) throw badRequest("cap_cooldown", "You can raise your limit 24 hours after your last paid chat.");
     }
     await exec(`UPDATE users SET spend_cap_credits = $2 WHERE id = $1`, [u.id, credits]);
+    if (credits !== cur?.cap) track(req, "payments.cap_changed", { up: credits > (cur?.cap ?? 0) });
     return { ok: true, credits };
   });
 

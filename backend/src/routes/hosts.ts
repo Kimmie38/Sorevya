@@ -78,20 +78,21 @@ export async function hostRoutes(app: FastifyInstance) {
       }),
       req.body,
     );
-    const existing = await one<{ status: string }>(`SELECT status FROM hosts WHERE user_id = $1`, [me.id]);
+    const existing = await one<{ status: string; enabled: boolean }>(`SELECT status, enabled FROM hosts WHERE user_id = $1`, [me.id]);
     if (existing?.status === "suspended") throw forbidden("host_suspended", "Hosting is switched off on your account. Contact support.");
     if (b.enabled) {
       if (!existing && !b.acceptHostTerms) throw badRequest("terms_needed", "Please accept the chat host rules.");
       const old = await one<{ ok: boolean }>(`SELECT created_at < now() - make_interval(days => $2) AS ok FROM users WHERE id = $1`, [me.id, config.HOST_MIN_ACCOUNT_DAYS]);
       if (!old?.ok) throw forbidden("too_new", `You can become a chat host once your account is ${config.HOST_MIN_ACCOUNT_DAYS} days old.`);
     }
-    if (b.headline || b.topics.length) await guard(`${b.headline}\n${b.topics.join(", ")}`, "profile", { userId: me.id, kind: "profile", id: me.id }, contentBlocked);
+    if (b.headline || b.topics.length) await guard(req, `${b.headline}\n${b.topics.join(", ")}`, "profile", { userId: me.id, kind: "profile", id: me.id }, contentBlocked);
     await exec(
       `INSERT INTO hosts (user_id, enabled, price_credits, headline, topics) VALUES ($1, $2, $3, $4, $5)
        ON CONFLICT (user_id) DO UPDATE SET enabled = $2, price_credits = $3, headline = $4, topics = $5`,
       [me.id, b.enabled, b.pricePerMessage, b.headline, b.topics],
     );
     if (b.enabled && !existing) track(req, "hosts.enabled");
+    if (existing && b.enabled !== existing.enabled) track(req, b.enabled ? "hosts.resumed" : "hosts.paused");
     return { ok: true };
   });
 
@@ -140,6 +141,7 @@ export async function hostRoutes(app: FastifyInstance) {
     const me = requireMember(req);
     const h = await one<{ account: string | null }>(`SELECT stripe_account_id AS account FROM hosts WHERE user_id = $1`, [me.id]);
     if (!h) throw badRequest("not_host", "Turn on hosting first.");
+    if (!h.account) track(req, "hosts.payout_setup");
     if (config.PAYMENTS_DRIVER === "dev") {
       await exec(`UPDATE hosts SET payouts_enabled = true, stripe_account_id = COALESCE(stripe_account_id, 'acct_test') WHERE user_id = $1`, [me.id]);
       return { url: `${config.APP_URL}/app/wallet?connected=1` };

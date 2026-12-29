@@ -5,11 +5,12 @@ import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, typ
 /**
  * Charts for the admin console: plain SVG and HTML, no chart library.
  *
- * Colours come from the brand (gold, royal purple, ember, plus a violet), with gold darkened a little so four series
+ * Colours come from the brand (gold, royal purple, ember, plus a violet and a teal), with gold darkened a little so five series
  * stay easy to tell apart, including for colour-blind readers, on the plum background. Keep the order: neighbours in it
  * were checked against each other. A series keeps its colour wherever it appears.
  */
-export const COLOR = { gold: "#c98f04", royal: "#c026d3", ember: "#e46c0c", violet: "#8f7cf0" } as const;
+export const COLOR = { gold: "#c98f04", royal: "#c026d3", ember: "#e46c0c", violet: "#8f7cf0", teal: "#16a37f" } as const;
+/** More than five things belong in a BarList, not in more colours. */
 /** Low → high, one hue */
 const RAMP = ["#6c1a86", "#8a27a6", "#a93cc4", "#c65cdb", "#e07af0"] as const;
 const SURFACE = "#110418";
@@ -18,6 +19,8 @@ const AXIS = "rgb(255 255 255 / 0.18)";
 
 export const num = (n: number) => n.toLocaleString("en-GB");
 export const compact = (n: number) => (n < 10_000 ? num(n) : new Intl.NumberFormat("en-GB", { notation: "compact", maximumFractionDigits: 1 }).format(n));
+/** Pence as pounds: £8.50, £1,240 */
+export const pounds = (pence: number) => `£${(pence / 100).toLocaleString("en-GB", pence % 100 && pence < 100_000 ? { minimumFractionDigits: 2 } : { maximumFractionDigits: 0 })}`;
 export const pct = (n: number | null) => (n === null ? "–" : `${n > 0 && n < 1 ? "<1" : Math.round(n)}%`);
 
 const day = (isoDay: string, long = false) =>
@@ -126,7 +129,7 @@ const H = 200;
 const PAD = { top: 10, right: 8, bottom: 24, left: 40 };
 
 /** Bars (stacked when there are several series) or lines over time, with a readout that follows the pointer or arrow keys. */
-export function TimeChart({ buckets, bucket, series, type, label }: { buckets: string[]; bucket: "day" | "week"; series: Series[]; type: "bars" | "lines"; label: string }) {
+export function TimeChart({ buckets, bucket, series, type, label, money = false }: { buckets: string[]; bucket: "day" | "week"; series: Series[]; type: "bars" | "lines"; label: string; money?: boolean }) {
   const [ref, width] = useWidth<HTMLDivElement>();
   const [at, setAt] = useState<number | null>(null);
   const n = buckets.length;
@@ -134,7 +137,7 @@ export function TimeChart({ buckets, bucket, series, type, label }: { buckets: s
   if (!sums.some(Boolean)) return <NoData />;
 
   const max = type === "bars" ? Math.max(...sums) : Math.max(...series.flatMap((s) => s.values));
-  const yTicks = ticks(max);
+  const yTicks = ticks(money ? max / 100 : max).map((t) => (money ? t * 100 : t));
   const top = yTicks[yTicks.length - 1];
   const plotW = Math.max(0, width - PAD.left - PAD.right);
   const plotH = H - PAD.top - PAD.bottom;
@@ -179,7 +182,7 @@ export function TimeChart({ buckets, bucket, series, type, label }: { buckets: s
             <g key={t}>
               <line x1={PAD.left} x2={width - PAD.right} y1={y(t)} y2={y(t)} stroke={t === 0 ? AXIS : GRID} />
               <text x={PAD.left - 8} y={y(t) + 3.5} textAnchor="end" className="fill-cream-500 text-[10px] tabular-nums">
-                {compact(t)}
+                {money ? `£${compact(t / 100)}` : compact(t)}
               </text>
             </g>
           ))}
@@ -233,7 +236,7 @@ export function TimeChart({ buckets, bucket, series, type, label }: { buckets: s
           {series.map((s) => (
             <p key={s.label} className="mt-1 flex items-center gap-2 whitespace-nowrap">
               <span className="h-0.5 w-3 rounded-full" style={{ background: s.color }} />
-              <b className="tabular-nums text-cream-50">{num(s.values[i])}</b>
+              <b className="tabular-nums text-cream-50">{money ? pounds(s.values[i]) : num(s.values[i])}</b>
               <span className="text-cream-300">{s.label}</span>
             </p>
           ))}
@@ -258,9 +261,9 @@ function Tip({ x, width, top = 4, children }: { x: number; width: number; top?: 
 }
 
 /** The numbers behind a TimeChart. Newest first, because that's what people look for. */
-export const timeTable = (buckets: string[], bucket: "day" | "week", series: Series[]): Table => ({
+export const timeTable = (buckets: string[], bucket: "day" | "week", series: Series[], money = false): Table => ({
   head: [bucket === "week" ? "Week" : "Day", ...series.map((s) => s.label)],
-  rows: buckets.map((b, i) => [bucketLabel(b, bucket), ...series.map((s) => s.values[i])]).reverse(),
+  rows: buckets.map((b, i) => [bucketLabel(b, bucket), ...series.map((s) => (money ? pounds(s.values[i]) : s.values[i]))]).reverse(),
 });
 
 // ------------------------------------------------------------------ headline numbers
@@ -296,7 +299,7 @@ function Sparkline({ values }: { values: number[] }) {
 
 // ------------------------------------------------------------------ comparing things
 /** Ranked bars. Every bar carries its own number, so there's nothing to hover for. */
-export function BarList({ items, color = COLOR.gold, empty }: { items: { label: string; n: number }[]; color?: string; empty?: string }) {
+export function BarList({ items, color = COLOR.gold, empty, format = num }: { items: { label: string; n: number; note?: string }[]; color?: string; empty?: string; format?: (n: number) => string }) {
   if (!items.some((i) => i.n > 0)) return <NoData>{empty}</NoData>;
   const max = Math.max(...items.map((i) => i.n));
   return (
@@ -305,7 +308,10 @@ export function BarList({ items, color = COLOR.gold, empty }: { items: { label: 
         <li key={i.label} className="text-sm">
           <div className="flex items-baseline justify-between gap-3">
             <span className="min-w-0 truncate text-cream-100">{i.label}</span>
-            <span className="tabular-nums font-semibold text-cream-50">{num(i.n)}</span>
+            <span className="shrink-0 tabular-nums font-semibold text-cream-50">
+              {i.note && <span className="mr-2 text-xs font-normal text-cream-500">{i.note}</span>}
+              {format(i.n)}
+            </span>
           </div>
           <div className="mt-1 h-2">
             {i.n > 0 && <div className="h-full min-w-1 rounded-r-[4px]" style={{ width: `${(i.n / max) * 100}%`, background: color }} />}

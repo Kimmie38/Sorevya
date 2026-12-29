@@ -2,6 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { config } from "../config.js";
 import { exec, many, one, tx } from "../db.js";
+import { track } from "../lib/activity.js";
 import { badRequest, notFound, parse, uuid } from "../lib/http.js";
 import { notify } from "../lib/notify.js";
 import { disconnectUser } from "../lib/realtime.js";
@@ -44,6 +45,7 @@ export async function adminMoneyRoutes(app: FastifyInstance) {
       await audit(db, admin.id, `listing.${b.action}`, row.author_id, { listing: id, note: b.note });
       return row;
     });
+    track(req, b.action === "approve" ? "board.approved" : b.action === "reject" ? "board.rejected" : "board.taken_down", {}, l.author_id);
     await notify(
       l.author_id,
       "listing",
@@ -84,10 +86,13 @@ export async function adminMoneyRoutes(app: FastifyInstance) {
   app.post("/api/admin/payments/:id/refund", async (req) => {
     const admin = requireAdmin(req, "admin");
     const id = uuid((req.params as { id: string }).id);
-    const p = await one<{ provider_payment: string | null; user_id: string; status: string }>(`SELECT provider_payment, user_id, status FROM payments WHERE id = $1`, [id]);
+    const p = await one<{ provider_payment: string | null; user_id: string; status: string; product: string }>(`SELECT provider_payment, user_id, status, product FROM payments WHERE id = $1`, [id]);
     if (!p || p.status !== "paid") throw badRequest("not_paid", "Only paid payments can be refunded.");
     if (config.PAYMENTS_DRIVER === "stripe" && p.provider_payment) await stripe("POST", "refunds", { payment_intent: p.provider_payment }, `refund-${id}`);
-    else await exec(`UPDATE payments SET status = 'refunded' WHERE id = $1`, [id]);
+    else {
+      await exec(`UPDATE payments SET status = 'refunded' WHERE id = $1`, [id]);
+      track(req, "payments.refunded", { product: p.product }, p.user_id); // Stripe refunds are recorded when its webhook confirms them
+    }
     await tx((db) => audit(db, admin.id, "payment.refund", p.user_id, { payment: id }));
     return { ok: true };
   });
@@ -163,6 +168,7 @@ export async function adminMoneyRoutes(app: FastifyInstance) {
         await exec(`INSERT INTO host_ledger (host_id, amount_pence, reason, ref_id) VALUES ($1, $2, 'adjust', $3)`, [po.host_id, po.amount_pence, id], db);
         await audit(db, admin.id, "payout.reject", po.host_id, { payout: id, note: b.note });
       });
+      track(req, "hosts.payout_rejected", {}, po.host_id);
       await notify(po.host_id, "host", `Your payout wasn't approved.${b.note ? ` ${b.note}` : ""} The money is back in your balance.`);
       return { ok: true };
     }
@@ -176,6 +182,7 @@ export async function adminMoneyRoutes(app: FastifyInstance) {
       await exec(`UPDATE payouts SET status = 'paid', provider_ref = $2, reviewed_by = $3, note = $4, decided_at = now() WHERE id = $1`, [id, ref ?? "test", admin.id, b.note], db);
       await audit(db, admin.id, "payout.approve", po.host_id, { payout: id, amount: po.amount_pence });
     });
+    track(req, "hosts.payout_paid", {}, po.host_id);
     await notify(po.host_id, "host", `£${(po.amount_pence / 100).toFixed(2)} is on its way to your account.`);
     return { ok: true };
   });
@@ -229,5 +236,19 @@ export async function adminMoneyRoutes(app: FastifyInstance) {
       await audit(db, admin.id, `community.${action}`, null, { community: id });
     });
     return { ok: true };
+  });
+
+  /** Couple and group profiles, with who's on them. Read-only: one that breaks the rules is handled through its members. */
+  app.get("/api/admin/shared-profiles", async (req) => {
+    requireAdmin(req, "moderator");
+    const profiles = await many(
+      `SELECT sp.id, sp.kind, sp.name, sp.description, sp.created_at AS "createdAt",
+              COALESCE(array_agg(u.display_name ORDER BY sm.role = 'owner' DESC, sm.consented_at) FILTER (WHERE sm.status = 'active'), '{}') AS members,
+              count(*) FILTER (WHERE sm.status = 'invited')::int AS invited,
+              COALESCE(bool_or(u.plan = 'premium_shared' AND (u.premium_until IS NULL OR u.premium_until > now())) FILTER (WHERE sm.status = 'active'), false) AS premium
+       FROM shared_profiles sp LEFT JOIN shared_profile_members sm ON sm.profile_id = sp.id LEFT JOIN users u ON u.id = sm.user_id
+       GROUP BY sp.id ORDER BY sp.created_at DESC LIMIT 200`,
+    );
+    return { profiles };
   });
 }

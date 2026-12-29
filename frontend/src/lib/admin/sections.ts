@@ -5,6 +5,7 @@ export const SECTIONS = [
   { id: "activity", label: "Activity", admin: true },
   { id: "reports", label: "Reports" },
   { id: "age-checks", label: "Age checks" },
+  { id: "photos", label: "Photo checks" },
   { id: "ads", label: "Ads review" },
   { id: "payments", label: "Payments & fraud", admin: true },
   { id: "community", label: "Communities & hosts" },

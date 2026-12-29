@@ -2,7 +2,7 @@
 import { total, totalBefore, type Analytics } from "./analytics";
 import { countryName } from "./events";
 
-export type Insight = { id: string; tone: "good" | "alert" | "info"; title: string; body: string; view: "growth" | "engagement" | "safety" };
+export type Insight = { id: string; tone: "good" | "alert" | "info"; title: string; body: string; view: "growth" | "engagement" | "community" | "safety" };
 
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 const num = (n: number) => n.toLocaleString("en-GB");
@@ -32,6 +32,13 @@ export function insights(a: Analytics): Insight[] {
   if (failedChange !== null && failedChange >= 50)
     out.push({ id: "logins", tone: "alert", view: "safety", title: `Failed sign-ins are up ${failedChange}%`, body: `${num(failed)} in the last ${period}. A sudden jump can mean someone is guessing passwords.` });
 
+  const disputes = total(a, "payments.disputed");
+  if (disputes) out.push({ id: "disputes", tone: "alert", view: "safety", title: disputes === 1 ? "1 payment was disputed" : `${num(disputes)} payments were disputed`, body: `In the last ${period}. A chargeback pauses that member's payments until you've looked at the fraud flag.` });
+
+  const ai = total(a, "safety.ai_blocked");
+  const aiChange = change(ai, totalBefore(a, "safety.ai_blocked"));
+  if (aiChange !== null && aiChange >= 50) out.push({ id: "blocked", tone: "alert", view: "safety", title: `Posts blocked by the AI are up ${aiChange}%`, body: `${num(ai)} in the last ${period}. Check where they come from in case it's one group of accounts.` });
+
   const joined = total(a, "account.joined");
   const before = totalBefore(a, "account.joined");
   const joinedChange = change(joined, before);
@@ -54,11 +61,16 @@ export function insights(a: Analytics): Insight[] {
     out.push({ id: "peak", tone: "info", view: "engagement", title: `Busiest time: ${DAYS[peak.dow - 1]} around ${hourLabel(peak.hour)}`, body: "UK time. A good moment for announcements, and a bad one for maintenance." });
   }
 
-  const limit = total(a, "ai.limit_reached");
-  if (limit >= 5) out.push({ id: "ai", tone: "good", view: "engagement", title: `The free AI limit was reached ${times(limit)}`, body: "Members who run out are the likeliest to want Premium." });
+  const limit = total(a, "ai.limit_reached", "matching.search_limit");
+  if (limit >= 5) out.push({ id: "ai", tone: "good", view: "engagement", title: `Free members hit a daily limit ${times(limit)}`, body: `${times(total(a, "matching.search_limit"))} for searches, ${times(total(a, "ai.limit_reached"))} for the AI. They're the likeliest to want Premium.` });
+
+  const paid = total(a, "hosts.paid_message");
+  const paidChange = change(paid, totalBefore(a, "hosts.paid_message"));
+  if (paidChange !== null && paidChange <= -20) out.push({ id: "paid", tone: "alert", view: "community", title: `Paid messages are down ${-paidChange}%`, body: `${num(paid)} in the last ${period}. Fewer hosts online is a common reason.` });
 
   const top = a.blockedByCountry.find((c) => c.key !== "??");
   if (top && top.n >= 5) out.push({ id: "geo", tone: "info", view: "safety", title: `Most blocked visits come from ${countryName(top.key)}`, body: `${num(top.n)} in the last ${period}. Worth knowing when you choose the next country to open.` });
 
-  return out.slice(0, 4);
+  // Problems first; the rest stay in the order above.
+  return out.sort((x, y) => Number(y.tone === "alert") - Number(x.tone === "alert")).slice(0, 4);
 }

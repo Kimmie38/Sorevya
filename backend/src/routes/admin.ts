@@ -1,12 +1,12 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { exec, many, one, pool, tx, type Db } from "../db.js";
-import { AREAS, KINDS } from "../lib/activity.js";
-import { analytics, audience, RANGES, type Range } from "../lib/analytics.js";
+import { AREAS, KINDS, track } from "../lib/activity.js";
+import { analytics, audience, communityAnalytics, moneyAnalytics, RANGES, type Range } from "../lib/analytics.js";
 import { badRequest, notFound, parse, uuid } from "../lib/http.js";
 import { deleteFile } from "../lib/media.js";
 import { disconnectUser } from "../lib/realtime.js";
-import { requireAdmin } from "../plugins/auth.js";
+import { EFFECTIVE_PLAN, requireAdmin } from "../plugins/auth.js";
 import { clearGeoCache, geoSettings } from "../plugins/geo.js";
 
 export const audit = (db: Db, adminId: string, action: string, targetId: string | null, detail: object = {}) =>
@@ -35,10 +35,12 @@ async function removeContent(db: Db, kind: string, id: string): Promise<string |
   return null;
 }
 
+const range = (query: unknown) => parse(z.object({ days: z.coerce.number().refine((d): d is Range => RANGES.includes(d as Range)).default(30) }), query).days;
+
 export async function adminRoutes(app: FastifyInstance) {
   app.get("/api/admin/stats", async (req) => {
-    requireAdmin(req, "moderator");
-    const stats = await one(
+    const staff = requireAdmin(req, "moderator");
+    const stats = await one<Record<string, number | null>>(
       `SELECT
          (SELECT count(*)::int FROM users WHERE status = 'active' AND role = 'member') AS members,
          (SELECT count(*)::int FROM users WHERE age_verified_at IS NOT NULL AND status = 'active' AND role = 'member') AS verified,
@@ -46,7 +48,7 @@ export async function adminRoutes(app: FastifyInstance) {
          (SELECT count(*)::int FROM users WHERE last_active_at > now() - interval '1 day' AND role = 'member') AS "activeToday",
          (SELECT count(*)::int FROM reports WHERE status = 'open') AS "openReports",
          (SELECT count(*)::int FROM reports WHERE status = 'open' AND urgent) AS "urgentReports",
-         (SELECT count(*)::int FROM matches WHERE created_at > now() - interval '7 days') AS "matchesThisWeek",
+         (SELECT count(*)::int FROM matches WHERE created_at > now() - interval '7 days' AND source = 'match') AS "matchesThisWeek",
          (SELECT count(*)::int FROM moments WHERE created_at > now() - interval '1 day' AND deleted_at IS NULL) AS "momentsToday",
          (SELECT count(*)::int FROM media WHERE status = 'review') AS "photosToReview",
          (SELECT count(*)::int FROM age_checks WHERE status = 'review') AS "ageChecksToReview",
@@ -58,18 +60,26 @@ export async function adminRoutes(app: FastifyInstance) {
          (SELECT count(*)::int FROM communities WHERE status = 'active') AS communities,
          (SELECT count(*)::int FROM listings WHERE status = 'live' AND expires_at > now()) AS "liveAds"`,
     );
-    const signupsByCountry = await many(
-      `SELECT COALESCE(signup_country, '??') AS country, count(*)::int AS n FROM users
-       WHERE created_at > now() - interval '30 days' GROUP BY 1 ORDER BY 2 DESC LIMIT 20`,
-    );
-    return { stats, signupsByCountry };
+    if (staff.role !== "admin") stats!.revenue30d = null; // money is for admins only
+    return { stats };
   });
 
   // ------------------------------------------------------------ analytics
   app.get("/api/admin/analytics", async (req) => {
     requireAdmin(req, "moderator");
-    const { days } = parse(z.object({ days: z.coerce.number().refine((d): d is Range => RANGES.includes(d as Range)).default(30) }), req.query);
-    return analytics(days);
+    return analytics(range(req.query));
+  });
+
+  /** Ads, communities, chat hosts, couples and groups. */
+  app.get("/api/admin/analytics/community", async (req) => {
+    requireAdmin(req, "moderator");
+    return communityAnalytics(range(req.query));
+  });
+
+  /** Revenue, Premium, credits and host earnings. Admins only, like the payments page. */
+  app.get("/api/admin/analytics/money", async (req) => {
+    requireAdmin(req, "admin");
+    return moneyAnalytics(range(req.query));
   });
 
   app.get("/api/admin/audience", async (req) => {
@@ -199,9 +209,10 @@ export async function adminRoutes(app: FastifyInstance) {
     requireAdmin(req, "moderator");
     const q = parse(z.object({ q: z.string().trim().max(100).optional(), status: z.enum(["active", "suspended", "banned"]).optional() }), req.query);
     const users = await many(
-      `SELECT u.id, u.email, u.display_name AS name, age_years(u.dob) AS age, u.role, u.status, u.plan, u.signup_country AS country,
+      `SELECT u.id, u.email, u.display_name AS name, age_years(u.dob) AS age, u.role, u.status, u.country,
               (u.email_verified_at IS NOT NULL) AS "emailVerified", (u.age_verified_at IS NOT NULL) AS "ageVerified",
-              u.created_at AS "createdAt", u.last_active_at AS "lastActive",
+              u.created_at AS "createdAt", u.last_active_at AS "lastActive", ${EFFECTIVE_PLAN} AS plan, u.account_type AS "accountType",
+              EXISTS (SELECT 1 FROM hosts h WHERE h.user_id = u.id AND h.enabled AND h.status = 'active') AS "isHost",
               (SELECT count(*)::int FROM reports r WHERE r.target_user_id = u.id) AS reports
        FROM users u
        WHERE ($1::text IS NULL OR u.email ILIKE '%' || $1 || '%' OR u.display_name ILIKE '%' || $1 || '%')
@@ -244,7 +255,7 @@ export async function adminRoutes(app: FastifyInstance) {
   app.get("/api/admin/media/review", async (req) => {
     requireAdmin(req, "moderator");
     const media = await many(
-      `SELECT m.id, m.kind, m.owner_id AS "ownerId", u.display_name AS "ownerName", m.created_at AS "createdAt"
+      `SELECT m.id, m.kind, m.owner_id AS "ownerId", u.display_name AS "ownerName", u.email AS "ownerEmail", m.created_at AS "createdAt"
        FROM media m JOIN users u ON u.id = m.owner_id WHERE m.status = 'review' ORDER BY m.created_at LIMIT 100`,
     );
     return { media };
@@ -264,6 +275,7 @@ export async function adminRoutes(app: FastifyInstance) {
       await audit(db, admin.id, `media.${decision}`, r.owner_id, { media: id });
       return r;
     });
+    track(req, decision === "approve" ? "profile.photo_approved" : "profile.photo_rejected", {}, row.owner_id);
     if (decision === "reject") await deleteFile(row.storage_key).catch(() => {});
     return { ok: true };
   });
@@ -271,8 +283,8 @@ export async function adminRoutes(app: FastifyInstance) {
   app.get("/api/admin/audit", async (req) => {
     requireAdmin(req);
     const entries = await many(
-      `SELECT a.id, a.action, a.target_id AS "targetId", a.detail, a.created_at AS "createdAt", u.display_name AS "adminName"
-       FROM admin_audit a LEFT JOIN users u ON u.id = a.admin_id ORDER BY a.created_at DESC LIMIT 200`,
+      `SELECT a.id, a.action, a.target_id AS "targetId", a.detail, a.created_at AS "createdAt", u.display_name AS "adminName", t.display_name AS "targetName"
+       FROM admin_audit a LEFT JOIN users u ON u.id = a.admin_id LEFT JOIN users t ON t.id = a.target_id ORDER BY a.created_at DESC LIMIT 200`,
     );
     return { entries };
   });

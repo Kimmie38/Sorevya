@@ -58,7 +58,7 @@ export async function sharedRoutes(app: FastifyInstance) {
   app.post("/api/shared", async (req, reply) => {
     const me = requireMember(req);
     const b = parse(z.object({ kind: z.enum(["couple", "group"]), name: text(40).pipe(z.string().min(2)), description: text(500).default("") }), req.body);
-    await guard(`${b.name}\n${b.description}`, "profile", { userId: me.id, kind: "profile", id: me.id }, contentBlocked);
+    await guard(req, `${b.name}\n${b.description}`, "profile", { userId: me.id, kind: "profile", id: me.id }, contentBlocked);
     const id = await tx(async (db) => {
       if (await myLink(me.id, db)) throw conflict("already_linked", "You're already part of a shared profile.");
       const p = await one<{ id: string }>(
@@ -83,7 +83,7 @@ export async function sharedRoutes(app: FastifyInstance) {
     const link = await myLink(me.id);
     if (!link) throw notFound();
     const b = parse(z.object({ name: text(40).pipe(z.string().min(2)).optional(), description: text(500).optional() }), req.body);
-    await guard(`${b.name ?? ""}\n${b.description ?? ""}`, "profile", { userId: me.id, kind: "profile", id: me.id }, contentBlocked);
+    await guard(req, `${b.name ?? ""}\n${b.description ?? ""}`, "profile", { userId: me.id, kind: "profile", id: me.id }, contentBlocked);
     await exec(`UPDATE shared_profiles SET name = COALESCE($2, name), description = COALESCE($3, description) WHERE id = $1`, [
       link.profile_id,
       b.name ?? null,
@@ -178,7 +178,7 @@ export async function sharedRoutes(app: FastifyInstance) {
       return inv;
     });
     if (result.owner) await notify(result.owner, "invite", `${me.displayName} ${answer === "accept" ? "joined" : "declined"} your shared profile`, me.id, result.profile_id);
-    if (answer === "accept") track(req, "account.shared_joined", { kind: result.kind });
+    track(req, answer === "accept" ? "account.shared_joined" : "account.shared_declined", { kind: result.kind });
     return { profile: answer === "accept" ? await profileView(result.profile_id) : null, session: await sessionPayload(me.id) };
   });
 
@@ -193,7 +193,10 @@ export async function sharedRoutes(app: FastifyInstance) {
       [id, link.profile_id],
     );
     if (!gone) throw notFound();
-    if (gone.user_id) await exec(`UPDATE users SET account_type = 'single' WHERE id = $1`, [gone.user_id]);
+    if (gone.user_id) {
+      await exec(`UPDATE users SET account_type = 'single' WHERE id = $1`, [gone.user_id]);
+      track(req, "account.shared_left", { removed: true }, gone.user_id);
+    }
     return { profile: await profileView(link.profile_id) };
   });
 

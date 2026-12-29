@@ -143,11 +143,11 @@ The site runs on demo data until you switch it to the API (`../backend`):
 
 | Variable (Netlify → Site configuration → Environment variables) | Value |
 |---|---|
-| `NEXT_PUBLIC_DEMO_MODE` | `false` to use the real API (leave unset for demo data) |
+| `NEXT_PUBLIC_DEMO_MODE` | `false` to use the real API (leave unset for demo data in the member app) |
 | `API_ORIGIN` | Where the API runs, e.g. `https://api.sorevya.co.uk` (local: `http://localhost:4000`). `/api/*` and `/media/*` on this site are forwarded there, so the login cookie stays first-party. |
 | `NEXT_PUBLIC_WS_URL` | Live chat socket, e.g. `wss://api.sorevya.co.uk/api/ws` (needed on Netlify: its forwarding can't carry WebSockets) |
 | `NEXT_PUBLIC_API_URL` | Leave empty (only set it if you call the API directly instead of forwarding) |
 
-Local: `NEXT_PUBLIC_DEMO_MODE=false API_ORIGIN=http://localhost:4000 NEXT_PUBLIC_WS_URL=ws://localhost:4000/api/ws npm run dev` with the backend running.
+Local: put these in `frontend/.env.local` (not committed) and run `npm run dev`, or in one line: `NEXT_PUBLIC_DEMO_MODE=false API_ORIGIN=http://localhost:4000 NEXT_PUBLIC_WS_URL=ws://localhost:4000/api/ws npm run dev` with the backend running.
 
-**Admin area (`/admin`).** Separate from the member app, with nothing linking the two. Staff (role `moderator` or `admin`) log in on the normal `/login` page and land there; members who try the address are sent to `/app`, and anyone signed out to `/login`. `src/proxy.ts` checks the role with the API before any admin page is served (it needs `API_ORIGIN`), and every `/api/admin` route checks it again. Staff accounts can't use the member app. Make your first admin with the backend seed script (`ADMIN_EMAIL` and `ADMIN_PASSWORD` in `backend/.env`, then `npm run seed`). In demo mode, log in as `admin@example.com` or `moderator@example.com` with any password except `wrong`.
+**Admin area (`/admin`).** Separate from the member app, with nothing linking the two. Staff (role `moderator` or `admin`) log in on the normal `/login` page and land there; members who try the address are sent to `/app`, and anyone signed out to `/login`. `src/proxy.ts` checks the role with the API before any admin page is served (it needs `API_ORIGIN`), and every `/api/admin` route checks it again. Staff accounts can't use the member app. Make your first admin with the backend seed script (`ADMIN_EMAIL` and `ADMIN_PASSWORD` in `backend/.env`, then `npm run seed`). The admin area always shows the live database: it has no demo version, so it needs the backend running.

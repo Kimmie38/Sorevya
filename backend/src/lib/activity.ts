@@ -78,8 +78,52 @@ export const KINDS = [
   "hosts.payout_requested",
   "safety.ai_blocked",
   "safety.ai_flagged",
+  "safety.auto_suspended",
+  "account.shared_declined",
+  "account.push_on",
+  "account.push_off",
+  "profile.photo_approved",
+  "profile.photo_rejected",
+  "payments.abandoned",
+  "payments.premium_cancelled",
+  "payments.premium_ended",
+  "payments.no_credits",
+  "payments.spend_cap",
+  "payments.cap_changed",
+  "board.edited",
+  "board.approved",
+  "board.rejected",
+  "board.taken_down",
+  "communities.requested",
+  "communities.edited",
+  "communities.closed",
+  "communities.member_removed",
+  "communities.message_removed",
+  "hosts.paused",
+  "hosts.resumed",
+  "hosts.replied",
+  "hosts.payout_setup",
+  "hosts.payout_paid",
+  "hosts.payout_rejected",
 ] as const;
 export type Kind = (typeof KINDS)[number];
+
+/** Recorded against a member, but done by staff, Stripe or a community's owner, so they don't say when members are active. */
+export const NOT_BY_MEMBER: Kind[] = [
+  "profile.photo_approved",
+  "profile.photo_rejected",
+  "payments.refunded",
+  "payments.disputed",
+  "payments.abandoned",
+  "payments.premium_ended",
+  "board.approved",
+  "board.rejected",
+  "board.taken_down",
+  "communities.member_removed",
+  "hosts.payout_paid",
+  "hosts.payout_rejected",
+  "safety.auto_suspended",
+];
 
 export const AREAS = ["account", "profile", "matching", "messages", "moments", "ai", "safety", "security", "system", "payments", "board", "communities", "hosts"] as const;
 export type Area = (typeof AREAS)[number];

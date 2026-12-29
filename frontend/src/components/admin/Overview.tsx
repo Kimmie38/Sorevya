@@ -10,7 +10,7 @@ import { EverythingChart, RangePicker, type AnalyticsData, type View } from "./A
 import { compact, num, StatTile } from "./charts";
 import { Empty, Loading, Panel, useLoad } from "./ui";
 
-type Go = (section: SectionId, view?: View) => void;
+type Go = (section: SectionId, view?: View, tab?: string) => void;
 
 /** The first thing staff see: what needs doing, what changed, and what's happening now. */
 export function Overview({ analytics, days, setDays, go, isAdmin }: { analytics: AnalyticsData; days: Days; setDays: (d: Days) => void; go: Go; isAdmin: boolean }) {
@@ -20,10 +20,18 @@ export function Overview({ analytics, days, setDays, go, isAdmin }: { analytics:
   return (
     <div className="space-y-5">
       {s ? (
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className={`grid grid-cols-2 gap-3 ${isAdmin ? "lg:grid-cols-4" : "lg:grid-cols-3"}`}>
           <Todo label="Urgent reports" n={s.urgentReports} alert={s.urgentReports > 0} onClick={() => go("reports")} />
           <Todo label="Open reports" n={s.openReports} onClick={() => go("reports")} />
           <Todo label="Age checks to review" n={s.ageChecksToReview} onClick={() => go("age-checks")} />
+          <Todo label="Ads to review" n={s.adsToReview ?? 0} onClick={() => go("ads")} />
+          <Todo label="Photos to check" n={s.photosToReview} onClick={() => go("photos")} />
+          {isAdmin && (
+            <>
+              <Todo label="Fraud flags" n={s.fraudFlags ?? 0} onClick={() => go("payments", undefined, "fraud")} />
+              <Todo label="Payouts to approve" n={s.payoutsToReview ?? 0} onClick={() => go("payments", undefined, "payouts")} />
+            </>
+          )}
           <Todo label="Members" n={s.members} onClick={() => go("members")} />
         </div>
       ) : (
@@ -48,6 +56,10 @@ export function Overview({ analytics, days, setDays, go, isAdmin }: { analytics:
                 ["Active members", "active", "growth"],
                 ["Matches", "matching.match", "engagement"],
                 ["Messages sent", "messages.sent", "engagement"],
+                ["Searches", "matching.search", "engagement"],
+                ["Ads posted", "board.posted", "community"],
+                ["Group messages", "communities.message", "community"],
+                isAdmin ? (["Payments", "payments.paid", "money"] as const) : (["Paid messages", "hosts.paid_message", "community"] as const),
               ] as const
             ).map(([label, kind, view]) => (
               <StatTile key={kind} label={label} value={compact(total(a, kind))} now={total(a, kind)} before={totalBefore(a, kind)} trend={series(a, kind)} onClick={() => go("analytics", view)} />

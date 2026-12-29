@@ -1,4 +1,4 @@
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { config, isProd } from "../config.js";
 import { exec, many, one, tx } from "../db.js";
@@ -147,9 +147,7 @@ export async function paymentRoutes(app: FastifyInstance) {
       return { ok: false };
     }
     const paid = await tx((db) => fulfil(db, id, { providerPayment: `test_${id}`, cardCountry: me.country }));
-    if (paid) track(req, "payments.paid", { product: paid.product });
-    if (paid?.product.startsWith("boost_")) track(req, "payments.boost");
-    if (paid?.product === "listing_7d") track(req, "board.promoted");
+    trackPaid(req, paid);
     return { ok: true };
   });
 
@@ -167,6 +165,7 @@ export async function paymentRoutes(app: FastifyInstance) {
     const u = await one<{ sub: string | null }>(`SELECT stripe_subscription_id AS sub FROM users WHERE id = $1`, [me.id]);
     if (u?.sub && config.PAYMENTS_DRIVER === "stripe") await stripe("POST", `subscriptions/${u.sub}`, { cancel_at_period_end: true });
     await exec(`UPDATE users SET stripe_subscription_id = NULL, premium_until = COALESCE(premium_until, now() + interval '30 days') WHERE id = $1`, [me.id]);
+    if (isPremium(me.plan)) track(req, "payments.premium_cancelled");
     return { ok: true };
   });
 
@@ -179,10 +178,19 @@ export async function paymentRoutes(app: FastifyInstance) {
       if (!verifyWebhook(raw, req.headers["stripe-signature"] as string | undefined, config.STRIPE_WEBHOOK_SECRET ?? ""))
         throw new HttpError(400, "bad_signature", "Invalid signature");
       const event = JSON.parse(raw.toString("utf8")) as { type: string; data: { object: StripeObj } };
-      await handleEvent(event.type, event.data.object, req.log);
+      await handleEvent(req, event.type, event.data.object);
       return { received: true };
     });
   });
+}
+
+type Paid = Awaited<ReturnType<typeof fulfil>>;
+/** Record a completed purchase. `fulfil` returns null for a repeated webhook, so nothing is counted twice. */
+function trackPaid(req: FastifyRequest, p: Paid, renewal = false) {
+  if (!p) return;
+  track(req, "payments.paid", { product: p.product, ...(renewal ? { renewal } : {}) }, p.user_id);
+  if (p.product.startsWith("boost_")) track(req, "payments.boost", {}, p.user_id);
+  if (p.product === "listing_7d") track(req, "board.promoted", {}, p.user_id);
 }
 
 async function cardCountryOf(paymentIntent: unknown) {
@@ -197,7 +205,7 @@ async function cardCountryOf(paymentIntent: unknown) {
   }
 }
 
-async function handleEvent(type: string, o: StripeObj, log: { warn: (o: object, m: string) => void }) {
+async function handleEvent(req: FastifyRequest, type: string, o: StripeObj) {
   if (type === "checkout.session.completed") {
     const paymentId = String(o.client_reference_id ?? "");
     if (!/^[0-9a-f-]{36}$/.test(paymentId)) return;
@@ -206,55 +214,66 @@ async function handleEvent(type: string, o: StripeObj, log: { warn: (o: object, 
         expand: ["latest_invoice"],
       });
       const pi = sub.latest_invoice?.payment_intent ?? null;
-      await tx(async (db) => {
+      const paid = await tx(async (db) => {
         const p = await fulfil(db, paymentId, { providerPayment: pi, cardCountry: await cardCountryOf(pi), periodEnd: new Date(sub.current_period_end * 1000) });
         if (p) await exec(`UPDATE users SET stripe_subscription_id = $2 WHERE id = $1`, [p.user_id, o.subscription], db);
+        return p;
       });
+      trackPaid(req, paid);
       return;
     }
     if (o.payment_status !== "paid") return; // async methods finish later
     const cc = await cardCountryOf(o.payment_intent);
-    await tx((db) => fulfil(db, paymentId, { providerPayment: String(o.payment_intent ?? ""), cardCountry: cc }));
+    trackPaid(req, await tx((db) => fulfil(db, paymentId, { providerPayment: String(o.payment_intent ?? ""), cardCountry: cc })));
     return;
   }
   if (type === "checkout.session.async_payment_succeeded") {
     const cc = await cardCountryOf(o.payment_intent);
-    await tx((db) => fulfil(db, String(o.client_reference_id), { providerPayment: String(o.payment_intent ?? ""), cardCountry: cc }));
+    trackPaid(req, await tx((db) => fulfil(db, String(o.client_reference_id), { providerPayment: String(o.payment_intent ?? ""), cardCountry: cc })));
     return;
   }
   if (type === "checkout.session.expired" || type === "checkout.session.async_payment_failed") {
-    await exec(`UPDATE payments SET status = 'failed' WHERE provider_session = $1 AND status = 'pending'`, [o.id]);
+    const p = await one<{ user_id: string | null; product: string }>(
+      `UPDATE payments SET status = 'failed' WHERE provider_session = $1 AND status = 'pending' RETURNING user_id, product`,
+      [o.id],
+    );
+    // "Expired" means they left Stripe's page without paying, which isn't the same as a card being refused.
+    if (p) track(req, type.endsWith("expired") ? "payments.abandoned" : "payments.failed", { product: p.product }, p.user_id);
     return;
   }
   if (type === "invoice.paid" && o.billing_reason === "subscription_cycle" && typeof o.subscription === "string") {
     // Monthly renewal: record it and extend Premium to the new period end.
     const u = await one<{ id: string; plan: string }>(`SELECT id, plan FROM users WHERE stripe_subscription_id = $1`, [o.subscription]);
-    if (!u) return log.warn({ sub: o.subscription }, "renewal for unknown subscription");
+    if (!u) return req.log.warn({ sub: o.subscription }, "renewal for unknown subscription");
     const product: ProductId = u.plan === "premium_shared" ? "premium_shared" : "premium";
     const lines = o.lines as { data?: { period?: { end?: number } }[] } | undefined;
     const end = lines?.data?.[0]?.period?.end;
-    await tx(async (db) => {
+    const renewed = await tx(async (db) => {
       const p = await one<{ id: string }>(
         `INSERT INTO payments (user_id, product, amount_pence, status, provider, provider_session)
          VALUES ($1, $2, $3, 'pending', 'stripe', $4) ON CONFLICT (provider_session) DO NOTHING RETURNING id`,
         [u.id, product, Number(o.amount_paid ?? PRODUCTS[product].pence), o.id],
         db,
       );
-      if (p) await fulfil(db, p.id, { providerPayment: typeof o.payment_intent === "string" ? o.payment_intent : null, periodEnd: end ? new Date(end * 1000) : null });
+      return p && fulfil(db, p.id, { providerPayment: typeof o.payment_intent === "string" ? o.payment_intent : null, periodEnd: end ? new Date(end * 1000) : null });
     });
+    trackPaid(req, renewed, true);
     return;
   }
   if (type === "customer.subscription.deleted") {
     const u = await one<{ id: string }>(`UPDATE users SET stripe_subscription_id = NULL WHERE stripe_subscription_id = $1 RETURNING id`, [o.id]);
-    if (u) await exec(`UPDATE users SET premium_until = LEAST(COALESCE(premium_until, now()), now()) WHERE id = ANY ($1::uuid[])`, [await sharedMembers(u.id)]);
+    if (!u) return;
+    await exec(`UPDATE users SET premium_until = LEAST(COALESCE(premium_until, now()), now()) WHERE id = ANY ($1::uuid[])`, [await sharedMembers(u.id)]);
+    track(req, "payments.premium_ended", {}, u.id);
     return;
   }
   if (type === "charge.dispute.created" && typeof o.payment_intent === "string") {
-    await tx((db) => handleDispute(db, o.payment_intent as string));
+    const p = await tx((db) => handleDispute(db, o.payment_intent as string));
+    if (p) track(req, "payments.disputed", { product: p.product }, p.user_id);
     return;
   }
   if (type === "charge.refunded" && typeof o.payment_intent === "string") {
-    await tx(async (db) => {
+    const refunded = await tx(async (db) => {
       const p = await one<{ id: string; user_id: string; product: ProductId }>(
         `UPDATE payments SET status = 'refunded' WHERE provider_payment = $1 AND status = 'paid' RETURNING id, user_id, product`,
         [o.payment_intent],
@@ -262,6 +281,8 @@ async function handleEvent(type: string, o: StripeObj, log: { warn: (o: object, 
       );
       const credits = p && (PRODUCTS[p.product] as { credits?: number }).credits;
       if (p && credits) await exec(`INSERT INTO credit_ledger (user_id, delta, reason, ref_id) VALUES ($1, $2, 'adjust', $3)`, [p.user_id, -credits, p.id], db);
+      return p;
     });
+    if (refunded) track(req, "payments.refunded", { product: refunded.product }, refunded.user_id);
   }
 }
